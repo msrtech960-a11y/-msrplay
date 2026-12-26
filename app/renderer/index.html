@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<title>MSRPlay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="icon-128.png" alt="MSRPlay" class="brand-logo">
+    <div>
+      <h1>MSR<span>Play</span> <small class="ver">v4.7</small></h1>
+      <p id="statusLine">Android 16 · তৈরি</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="arrangeBtn" class="icon-btn" title="Phone window গুলো সাজাও">
+      <svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>
+      <span>সাজাও</span>
+    </button>
+    <button id="helpBtn" class="icon-btn" title="সাহায্য">
+      <svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.7 7.7 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.7 7.7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.7 7.7 0 0 0 1.7-1l2.4 1 2-3.4zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="homeView">
+  <!-- Only shown if the bundled engine folder is missing (exe moved alone) -->
+  <section id="fallbackCard" class="card fallback hidden">
+    <p id="fallbackText">Engine folder পাওয়া যাচ্ছে না। MSRPlay folder-টা পুরোটা একসাথে রাখো।</p>
+    <button id="setupBtn" class="btn btn-primary btn-lg"><span id="setupBtnText">Engine download করো</span></button>
+  </section>
+
+  <div id="progressWrap" class="progress-wrap hidden">
+    <div class="progress-label" id="progressLabel">হচ্ছে…</div>
+    <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+  </div>
+
+  <section id="accelCard" class="card fallback hidden">
+    <p id="accelStatusMain" class="accel-status accel-off">Acceleration বন্ধ আছে ❌</p>
+    <p>Phone চালু হতে computer-এর <strong>hardware acceleration (WHPX)</strong> লাগবে, সেটা এখন বন্ধ আছে। একবার button চাপলেই আমি চালু করে দেবো — permission window এলে <strong>Yes</strong> চাপো, তারপর computer <strong>Restart</strong> লাগতে পারে।</p>
+    <button id="accelBtn" class="btn btn-primary btn-lg"><span id="accelBtnText">Acceleration ঠিক করো</span></button>
+  </section>
+
+  <div id="emptyState" class="empty hidden">
+    <div class="empty-icon">
+      <svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 18.2a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>
+    </div>
+    <p>এখনো phone নেই</p>
+  </div>
+
+  <section id="cloneStatus" class="card clone-status hidden">
+    <div class="clone-status-row">
+      <p id="cloneStatusText">Clone হচ্ছে…</p>
+      <button id="cloneCancelBtn" class="btn btn-small btn-stop">বাকিগুলো বাতিল</button>
+    </div>
+    <div class="progress-track"><div id="cloneBar" class="progress-bar"></div></div>
+    <p class="muted small">Clone background-এ হচ্ছে — বাকি phone গুলো এর মধ্যে চালাতে পারো। তৈরি হলেই নতুন phone list-এ দেখা যাবে।</p>
+  </section>
+
+  <section id="manager" class="manager">
+    <div class="manager-toolbar">
+      <label class="select-all"><input type="checkbox" id="selectAll"> সব select</label>
+      <div class="batch-actions">
+        <button id="batchStart" class="btn btn-small btn-ghost">Batch Start</button>
+        <button id="batchStop" class="btn btn-small btn-ghost">Batch Stop</button>
+        <button id="batchDelete" class="btn btn-small btn-ghost">Batch Delete</button>
+      </div>
+      <input id="searchBox" class="search-box" type="text" placeholder="Phone খুঁজো">
+    </div>
+    <div class="manager-head">
+      <span></span><span>নাম</span><span>Brand / Android</span><span>অবস্থা</span><span>কাজ</span>
+    </div>
+    <div id="phoneList" class="phone-list"></div>
+    <div class="manager-bottom">
+      <button id="arrangeBtn2" class="icon-btn" title="সব phone সারিতে সাজাও">
+        <svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>
+      </button>
+      <button id="createBtn" class="btn btn-primary">
+        <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+        নতুন Phone
+      </button>
+    </div>
+  </section>
+</main>
+
+
+<!-- Help: short -->
+<div id="helpModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>সাহায্য</h2>
+    <ul class="help-list">
+      <li><strong>+ নতুন Phone</strong> চাপো → নাম, RAM বেছে <strong>Phone তৈরি করো</strong> → <strong>Start</strong></li>
+      <li>Android 13 আর 16 software-এর ভিতরেই আছে — download লাগবে না</li>
+      <li>App বসাতে <strong>APK Install</strong> চাপো</li>
+      <li><strong>SIM Number</strong> দিলে About Phone-এ তোমার number দেখাবে। Number বদলালে phone একবার নিজে restart হয়ে নতুন number বসবে, একটু সময় লাগতে পারে। তবু না দেখালে Settings → About → SIM status-এ দেখো</li>
+      <li><strong>Data চালু</strong> দিলে phone-এ Mobile Data/5G দেখাবে, net চলবে computer-এর WiFi দিয়েই। কিছু app আসল SIM check করলে ধরতে পারে</li>
+      <li>16 GB RAM PC-তে ৬ phone একসাথে চালাতে <strong>৬ ফোন হালকা Mode</strong> বাছো</li>
+      <li>APK থাকলে phone চলা অবস্থায় <strong>APK Install</strong> চাপো</li>
+      <li>BIOS-এ <strong>Virtualization (VT-x/AMD-V) ON</strong> লাগবে, RAM 8 GB+ ভালো</li>
+      <li>MSRPlay folder-টা পুরোটা একসাথে রাখো, শুধু exe সরিয়ো না</li>
+      <li>কিছু game emulator block করে — সেগুলো নাও চলতে পারে</li>
+      <li>Brand/Model বদলালে নাম আর screen বদলাবে, ভিতরে Google Android-ই থাকবে</li>
+      <li>একসাথে অনেক phone চালাতে <strong>হালকা</strong> Performance আর <strong>ছোট</strong> Window Size বাছো</li>
+      <li>সব phone একসাথে চালাতে চাইলে phone-এর পাশের side bar-এর উপরের button চাপো — ওই phone master, কোন কোন phone connect হবে tick দাও। Side bar-এ Power/Volume/Camera/Back/Home/Recents-ও আছে, phone ছোট হলে bar-ও ছোট হয়</li>
+      <li>Phone Start/Stop করলেই window গুলো নিজে সাজিয়ে যাবে (২টা পাশাপাশি, ৬টা হলে উপরে ৪টা নিচে ২টা, ৮টা হলে ৪+৪)। হাতে সাজাতে উপরে <strong>সাজাও</strong></li>
+      <li><strong>Clone</strong> চাপলে কয়টা clone চাও বেছে নাও — background-এ তৈরি হবে, বাকি phone তখনও চালাতে পারবে</li>
+      <li>নতুন phone-এ About-এ brand model-ই দেখাবে। App বসাতে <strong>APK Install</strong> ব্যবহার করো</li>
+    </ul>
+    <p id="accelStatusHelp" class="accel-status">Acceleration: check হচ্ছে…</p>
+    <p id="stripStatusHelp" class="accel-status">Phone side bar: check হচ্ছে…</p>
+    <button id="accelBtnHelp" class="btn btn-primary btn-lg">Acceleration ঠিক করো</button>
+    <button id="syncTestBtn" class="btn btn-ghost btn-lg" style="width:100%;margin-bottom:10px">Sync Test — follower phone-এর মাঝখানে tap পাঠাও</button>
+    <button id="openLogBtn" class="btn btn-small btn-ghost">Log file খোলো (সমস্যা হলে)</button>
+    <button id="openDataBtn" class="btn btn-small btn-ghost">Data folder খোলো</button>
+    <p class="muted small" id="dataPath"></p>
+    <div class="modal-actions">
+      <button id="helpClose" class="btn btn-primary">ঠিক আছে</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create / Edit phone -->
+<div id="formModal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="formTitle">নতুন Phone</h2>
+    <label>নাম
+      <input id="fName" type="text" maxlength="40" placeholder="MSR Phone 1">
+    </label>
+    <label>Brand / Model
+      <select id="fDevice"></select>
+    </label>
+    <p class="muted small">Brand মানে model-এর নাম আর screen — ভিতরে Google Android-ই চলবে, Oppo/Samsung-এর নিজের software না।</p>
+    <p class="muted small">About-এ এই brand model আর SIM number দেখাবে।</p>
+    <div class="field-label">Performance</div>
+    <div class="ram-choices" id="ramChoices">
+      <label class="ram-choice"><input type="radio" name="presetChoice" value="six"><strong>৬ ফোন হালকা Mode</strong><small>Android 13 · 1.5 GB · 16 GB PC-তে ৬ ফোন</small></label>
+      <label class="ram-choice"><input type="radio" name="presetChoice" value="light"><strong>হালকা</strong><small>2 GB · অনেক phone</small></label>
+      <label class="ram-choice"><input type="radio" name="presetChoice" value="normal"><strong>সাধারণ</strong><small>4 GB · প্রতিদিন</small></label>
+      <label class="ram-choice"><input type="radio" name="presetChoice" value="power"><strong>শক্তিশালী</strong><small>8 GB · game</small></label>
+    </div>
+    <p class="muted small" id="multiNote"></p>
+    <div class="field-label">Window Size (phone screen কত বড় খুলবে)</div>
+    <div class="ram-choices" id="windowChoices">
+      <label class="ram-choice"><input type="radio" name="windowChoice" value="small"><strong>ছোট</strong><small>অনেক phone একসাথে</small></label>
+      <label class="ram-choice"><input type="radio" name="windowChoice" value="medium"><strong>মাঝারি</strong><small>প্রতিদিন</small></label>
+      <label class="ram-choice"><input type="radio" name="windowChoice" value="large"><strong>বড়</strong><small>একটা phone</small></label>
+    </div>
+    <p class="muted small hidden" id="ramCustomNote"></p>
+    <label>Android
+      <select id="fAndroid"></select>
+    </label>
+    <p class="muted small hidden" id="androidNote">এই version-টা প্রথমবার download হবে। Android 13 আর 16 তৈরি আছে।</p>
+    <div class="form-row">
+      <label>SIM Number
+        <input id="fPhone" type="text" maxlength="16" placeholder="+8801XXXXXXXXX">
+      </label>
+      <label class="data-toggle"><span>Data চালু</span>
+        <input id="fData" type="checkbox">
+        <small>WiFi-এর বদলে Mobile Data দেখাবে</small>
+      </label>
+    </div>
+    <details id="advancedBox" class="advanced">
+      <summary>আরো Setting (ইচ্ছা হলে)</summary>
+      <div class="form-row">
+        <label>RAM (সব option)
+          <select id="fRam">
+            <option value="1024">1 GB</option>
+            <option value="1536">1.5 GB</option>
+            <option value="2048">2 GB</option>
+            <option value="3072">3 GB</option>
+            <option value="4096">4 GB</option>
+            <option value="6144">6 GB</option>
+            <option value="8192">8 GB</option>
+            <option value="12288">12 GB</option>
+            <option value="16384">16 GB</option>
+          </select>
+        </label>
+        <label>CPU
+          <select id="fCpu">
+            <option value="1">1 Core</option>
+            <option value="2">2 Core</option>
+            <option value="4">4 Core</option>
+            <option value="6">6 Core</option>
+            <option value="8">8 Core</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row">
+        <label>Storage
+          <select id="fStorage">
+            <option value="4096" selected>4 GB (হালকা)</option>
+            <option value="8192">8 GB</option>
+            <option value="16384">16 GB</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row">
+        <label>Screen
+          <select id="fRes">
+            <option value="720x1280">720 × 1280 (fast)</option>
+            <option value="1080x1920">1080 × 1920</option>
+            <option value="1080x2400">1080 × 2400 (লম্বা)</option>
+            <option value="1440x3120">1440 × 3120 (QHD+)</option>
+            <option value="custom">নিজে লিখব</option>
+          </select>
+        </label>
+        <label>DPI
+          <select id="fDpi">
+            <option value="240">240 (বড় লেখা)</option>
+            <option value="320">320</option>
+            <option value="420">420</option>
+            <option value="480">480</option>
+            <option value="560">560 (ছোট লেখা)</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row hidden" id="customResRow">
+        <label>Width<input id="fWidth" type="number" min="480" max="2160" value="1080"></label>
+        <label>Height<input id="fHeight" type="number" min="800" max="3840" value="1920"></label>
+      </div>
+      <p class="muted small" id="pcInfo"></p>
+    </details>
+    <p class="warn-text" id="formWarn"></p>
+    <div class="modal-actions">
+      <button id="formCancel" class="btn btn-ghost btn-lg">বাতিল</button>
+      <button id="formSubmit" class="btn btn-primary btn-lg btn-grow">Phone তৈরি করো</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Android Update -->
+<div id="updateModal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="updateTitle">Android Update</h2>
+    <label>কোন version?
+      <select id="uAndroid"></select>
+    </label>
+    <p class="warn-box">সরাসরি update করলে এই phone-এর <strong>data/app reset</strong> হবে।<br>
+    <strong>Copy বানালে</strong> পুরনো phone আগের মতোই থাকবে।</p>
+    <div class="modal-actions modal-actions-col">
+      <button id="updateCopy" class="btn btn-primary btn-lg">নতুন version-এ copy বানাও (নিরাপদ)</button>
+      <button id="updateReset" class="btn btn-danger btn-lg">এই phone-ই update (data reset)</button>
+      <button id="updateCancel" class="btn btn-ghost">বাতিল</button>
+    </div>
+  </div>
+</div>
+
+<!-- Batch Clone -->
+<div id="cloneModal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="cloneTitle">Clone</h2>
+    <p>কয়টা clone phone বানাবে?</p>
+    <div class="clone-picks">
+      <button class="btn btn-ghost clone-pick" data-count="2">2টা</button>
+      <button class="btn btn-ghost clone-pick" data-count="4">4টা</button>
+      <button class="btn btn-ghost clone-pick" data-count="6">6টা</button>
+      <button class="btn btn-ghost clone-pick" data-count="8">8টা</button>
+    </div>
+    <label>নিজের সংখ্যা দাও (1–20)
+      <input id="cloneCount" type="number" min="1" max="20" step="1" value="4">
+    </label>
+    <p class="warn-text" id="cloneWarn"></p>
+    <p class="muted small">Clone background-এ একে একে তৈরি হবে। এর মধ্যে বাকি phone গুলো চালাতে পারবে, তৈরি হওয়া phone গুলো সাথে সাথে list-এ দেখা যাবে।</p>
+    <div class="modal-actions">
+      <button id="cloneCancel" class="btn btn-ghost btn-lg">বাতিল</button>
+      <button id="cloneConfirm" class="btn btn-primary btn-lg">Clone শুরু করো</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete -->
+<div id="deleteModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>Phone delete করবে?</h2>
+    <p id="deleteText"></p>
+    <div class="modal-actions">
+      <button id="deleteCancel" class="btn btn-ghost btn-lg">না, থাক</button>
+      <button id="deleteConfirm" class="btn btn-danger btn-lg">হ্যাঁ, Delete</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="renderer.js"></script>
+</body>
+</html>

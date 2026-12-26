@@ -1,0 +1,94 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const logic = require('../app/lib/logic');
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
+const WA = { x: 0, y: 0, width: 1920, height: 1040 };
+const asp = (k) => Array(k).fill(1080 / 2400);
+
+t('grid 1 phone centered full height', () => {
+  const g = logic.gridLayout(1, WA, asp(1));
+  assert.strictEqual(g.cols, 1); assert.strictEqual(g.rows, 1);
+  assert.strictEqual(g.cells[0].height, 1040);
+});
+t('grid 2 side by side full height', () => {
+  const g = logic.gridLayout(2, WA, asp(2));
+  assert.strictEqual(g.cols, 2); assert.strictEqual(g.rows, 1);
+  assert.strictEqual(g.cells[0].height, 1040); assert.strictEqual(g.cells[1].height, 1040);
+  assert.ok(g.cells[1].x > g.cells[0].x);
+  assert.ok(g.cells[0].x + g.cells[0].width <= 960 + 1);
+});
+t('grid 4 in a row', () => {
+  const g = logic.gridLayout(4, WA, asp(4));
+  assert.strictEqual(g.cols, 4); assert.strictEqual(g.rows, 1);
+  assert.strictEqual(new Set(g.cells.map(c => c.y)).size, 1);
+});
+t('grid 6 = 4 top + 2 bottom', () => {
+  const g = logic.gridLayout(6, WA, asp(6));
+  assert.strictEqual(g.cols, 4); assert.strictEqual(g.rows, 2);
+  assert.strictEqual(g.cells.filter(c => c.row === 0).length, 4);
+  assert.strictEqual(g.cells.filter(c => c.row === 1).length, 2);
+  assert.strictEqual(g.cells[0].height, 520);
+});
+t('grid 8 = 4+4, 12 = 4+4+4', () => {
+  const g8 = logic.gridLayout(8, WA, asp(8));
+  assert.strictEqual(g8.cols, 4); assert.strictEqual(g8.rows, 2);
+  const g12 = logic.gridLayout(12, WA, asp(12));
+  assert.strictEqual(g12.cols, 4); assert.strictEqual(g12.rows, 3);
+  for (const c of g12.cells) { assert.ok(c.x + c.width <= 1920); assert.ok(c.y + c.height <= 1040); }
+});
+t('grid edge-to-edge no gaps (LD screenshots)', () => {
+  const g = logic.gridLayout(6, WA, asp(6));
+  assert.deepStrictEqual(g.cells[0], { x: 0, y: 0, width: 480, height: 520, col: 0, row: 0 });
+  assert.strictEqual(g.cells[4].x, 0); assert.strictEqual(g.cells[4].y, 520);
+  assert.strictEqual(g.cells[5].x, 480);
+  const g4 = logic.gridLayout(4, WA, asp(4));
+  assert.ok(g4.cells.every(c => c.height === 1040 && c.width === 480));
+  const g2 = logic.gridLayout(2, WA, asp(2));
+  assert.ok(g2.cells.every(c => c.width === 960 && c.height === 1040));
+});
+t('arrange script targets titles + SetWindowPos', () => {
+  const s = logic.arrangePsScript([{ title: 'Android Emulator - MSR-Phone-1:5554', x: 0, y: 0, width: 500, height: 1040 }]);
+  assert.ok(s.includes('Android Emulator - MSR-Phone-1:5554'));
+  assert.ok(s.includes('SetWindowPos')); assert.ok(s.includes('EnumWindows'));
+  assert.ok(s.includes('MSR_ARRANGED'));
+});
+t('brand mode settings + image package', () => {
+  assert.strictEqual(logic.validateSettings({}).brandMode, 'brand'); // v3.4 new phone default
+  assert.strictEqual(logic.validateSettings({ brandMode: 'brand' }).brandMode, 'brand');
+  assert.strictEqual(logic.validateSettings({ brandMode: 'junk' }).brandMode, 'brand');
+  assert.strictEqual(logic.validateSettings({ brandMode: 'play' }).brandMode, 'play'); // existing phone preserved
+  assert.strictEqual(logic.systemImagePackage(36), 'system-images;android-36;google_apis_playstore;x86_64');
+  assert.strictEqual(logic.systemImagePackage(36, 'brand'), 'system-images;android-36;google_apis;x86_64');
+  assert.strictEqual(logic.imageTag('brand'), 'google_apis');
+});
+t('brand launch args writable-system only in brand mode', () => {
+  assert.ok(!logic.launchArgs({ brandMode: 'play' }, 'X', 5554).includes('-writable-system')); // existing play phone
+  assert.ok(logic.launchArgs({}, 'X', 5554).includes('-writable-system')); // v3.4 default brand
+  assert.ok(logic.launchArgs({ brandMode: 'brand' }, 'X', 5554).includes('-writable-system'));
+  assert.strictEqual(logic.configOverrides({ brandMode: 'brand' })['PlayStore.enabled'], 'no');
+  assert.strictEqual(logic.configOverrides({})['PlayStore.enabled'], 'no'); // v3.4 default brand
+  assert.strictEqual(logic.configOverrides({ brandMode: 'play' })['PlayStore.enabled'], 'yes');
+});
+t('brand identity props + shell script', () => {
+  const prof = logic.brandProfile('oppo_reno12');
+  const props = logic.brandIdentityProps(prof);
+  assert.strictEqual(props['ro.product.model'], 'Reno12');
+  assert.strictEqual(props['ro.product.manufacturer'], 'OPPO');
+  const s = logic.brandPropShellScript(prof);
+  assert.ok(s.includes('ro.product.model=Reno12'));
+  assert.ok(s.includes('ro.product.system.model=Reno12'));
+  assert.ok(s.includes('/product/build.prop'));
+  assert.ok(s.includes('MSR_BRAND_DONE'));
+});
+t('v3 control on phone side strip, no dashboard/card control', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../app/renderer/index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../app/renderer/renderer.js'), 'utf8');
+  assert.ok(!html.includes('syncSection') && !html.includes('controlModal'));
+  assert.ok(html.includes('arrangeBtn') && !html.includes('brandModeChoice')); // v3.4 no mode option
+  assert.ok(!js.includes("mk(actions, 'Control'"));
+  const strip = fs.readFileSync(path.join(__dirname, '../app/renderer/strip.html'), 'utf8');
+  assert.ok(strip.includes('controlBtn'));
+});
+console.log(n + ' grid-brand tests passed');

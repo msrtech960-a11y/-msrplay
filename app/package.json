@@ -1,0 +1,8 @@
+{
+  "author": "MSR",
+  "description": "MSRPlay - Android emulator manager for Windows (official Android Emulator engine inside)",
+  "main": "main.js",
+  "name": "msrplay",
+  "productName": "MSRPlay",
+  "version": "4.4.0"
+}

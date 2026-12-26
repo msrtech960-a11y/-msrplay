@@ -1,1 +1,7 @@
-k
+node_modules/
+dist*/
+engine/
+*.zip
+*.part*
+*.bat
+__pycache__/
