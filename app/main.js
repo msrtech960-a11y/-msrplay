@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const logic = require('./lib/logic');
 const syncLib = require('./lib/sync');
 
-const DEFAULT_API = logic.DEFAULT_API; // Lite: Android 9
+const DEFAULT_API = logic.DEFAULT_API; // Android 16
 const JRE_URL = 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse';
 const CMDLINE_URL = 'https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip';
 const SDK_PACKAGES = ['platform-tools', 'emulator', 'platforms;android-' + DEFAULT_API, logic.systemImagePackage(DEFAULT_API)];
@@ -387,7 +387,7 @@ async function setupEngine() {
   // Bundled engine already complete: never download anything.
   if (engineStatus().installed) {
     setupFailed = false;
-    sendLog('Android 9 Lite তৈরি আছে বন্ধু — download লাগবে না। "+ নতুন Phone" চাপো।', 'ok');
+    sendLog('Android 16 তৈরি আছে বন্ধু — download লাগবে না। "+ নতুন Phone" চাপো।', 'ok');
     pushState();
     return publicState();
   }
@@ -438,11 +438,11 @@ async function setupEngine() {
       sendLog('Android 16 তৈরি আছে বন্ধু — download লাগবে না। "+ নতুন Phone" চাপো।', 'ok');
       return publicState();
     }
-    sendLog('Android engine + Android 9 phone system download হচ্ছে। সময় লাগতে পারে — internet চালু রাখো।');
+    sendLog('Android engine + Android 16 phone system download হচ্ছে। এটা বড় download (প্রায় 2–3 GB), সময় লাগতে পারে — internet চালু রাখো।');
     sendProgress('Android engine download হচ্ছে', null);
     await installSdkPackages(SDK_PACKAGES, () => engineStatus().installed, 'Android engine download');
     sendProgress('Setup সম্পূর্ণ', 100);
-    sendLog('Setup সম্পূর্ণ! Android 9 Lite তৈরি। এখন "নতুন Phone তৈরি করো" চাপো — RAM, CPU, storage, screen, Android version সব নিজে বেছে নিতে পারবে।', 'ok');
+    sendLog('Setup সম্পূর্ণ! Android 16 তৈরি। এখন "নতুন Phone তৈরি করো" চাপো — RAM, CPU, storage, screen, Android version সব নিজে বেছে নিতে পারবে।', 'ok');
     return publicState();
   } catch (err) {
     setupFailed = true;
@@ -590,7 +590,7 @@ function preflightPhone(inst) {
     throw new Error('Engine file পাওয়া যাচ্ছে না বন্ধু। MSRPlay folder-টা পুরোটা একসাথে রাখো, শুধু exe আলাদা কোরো না।');
   }
   if (!imageInstalled(inst.settings.android, inst.settings.brandMode)) {
-    throw new Error(logic.androidLabel(inst.settings.android) + ' phone MSRPlay Lite-এ চলবে না বন্ধু — Lite-এ শুধু Android 9 আছে। এই phone চালাতে বড় MSRPlay ব্যবহার করো, বা Lite-এ নতুন Android 9 phone তৈরি করো।');
+    throw new Error(logic.androidLabel(inst.settings.android) + ' এই computer-এ নেই। Phone-টা আবার তৈরি করো, বা Android 16 বেছে নাও।');
   }
   const avdDir = path.join(P.avdHome, inst.id + '.avd');
   if (!fs.existsSync(path.join(avdDir, 'config.ini')) || !fs.existsSync(path.join(P.avdHome, inst.id + '.ini'))) {
@@ -771,7 +771,14 @@ function createStrip(id) {
       sendLog('[strip] side bar load fail (' + id + '): ' + stripDiag.error, 'error'); pushState();
     });
     win.on('closed', () => stripWindows.delete(id));
-    win.on('move', () => { if (win._msrRect && !win.isDestroyed()) { const c=win.getBounds(); const r=win._msrRect; if (Math.abs(c.x-r.x)>2||Math.abs(c.y-r.y)>2) win.setBounds(r); } });
+    // Attach robustness: if anything nudges the bar off the phone edge,
+    // snap straight back to the last watcher rect.
+    win.on('move', () => {
+      if (win._msrRect && !win.isDestroyed()) {
+        const c = win.getBounds(); const r = win._msrRect;
+        if (Math.abs(c.x-r.x)>2||Math.abs(c.y-r.y)>2) win.setBounds(r);
+      }
+    });
     stripWindows.set(id, win);
     ensureWindowWatcher();
   } catch (err) {
@@ -1029,7 +1036,7 @@ function phoneWallpaperFile(inst) {
 async function applyWallpaperFile(inst, port, file) {
   const serial = 'emulator-' + port;
   const ext = path.extname(file).toLowerCase() === '.png' ? '.png' : '.jpg';
-  const remote = '/sdcard/msr-wallpaper' + ext;
+  const remote = '/data/local/tmp/msr-wallpaper' + ext;
   const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
   sendLog('[wallpaper] ' + inst.name + ' logo wallpaper বসাচ্ছি (' + size + ' bytes)…');
   await waitBoot(port, 2 * 60 * 1000);
@@ -1044,12 +1051,15 @@ async function applyWallpaperFile(inst, port, file) {
     // app_process runs our tiny Java main inside Android.
     const dex = path.join(__dirname, 'msr-wallpaper-helper.dex');
     if (fs.existsSync(dex)) {
-      await run(P.adbExe, ['-s', serial, 'push', dex, '/sdcard/msr-wallpaper-helper.dex'], { allowFail: true });
-      const hr = await run(P.adbExe, ['-s', serial, 'shell',
-        'app_process -Djava.class.path=/sdcard/msr-wallpaper-helper.dex /system/bin com.msr.WallpaperMain ' + remote],
-        { allowFail: true });
-      sendLog('[wallpaper] helper: ' + (String(hr.out || '').trim().split('\n').pop() || '(no output)'));
-      ok = /MSR_WALLPAPER_OK/.test(hr.out || '');
+      await run(P.adbExe, ['-s', serial, 'push', dex, '/data/local/tmp/msr-wallpaper-helper.dex'], { allowFail: true });
+      for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+        const hr = await run(P.adbExe, ['-s', serial, 'shell',
+          'CLASSPATH=/data/local/tmp/msr-wallpaper-helper.dex app_process /system/bin com.msr.WallpaperMain ' + remote],
+          { allowFail: true });
+        sendLog('[wallpaper] helper try ' + attempt + ': ' + (String(hr.out || '').trim().replace(/\s+/g, ' ').slice(-160) || '(no output)'));
+        ok = /MSR_WALLPAPER_OK/.test(hr.out || '');
+        if (!ok) await new Promise((res) => setTimeout(res, 3000));
+      }
     }
   }
   if (!ok) {
@@ -1073,7 +1083,7 @@ async function applyWallpaperFile(inst, port, file) {
   }
   if (ok) {
     const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
-    try { fs.writeFileSync(marker, 'msr-logo-v3:' + file, 'utf8'); } catch (_) {}
+    try { fs.writeFileSync(marker, 'msr-logo-v4:' + file, 'utf8'); } catch (_) {}
     sendLog('[wallpaper] ' + inst.name + ' MSR logo wallpaper বসে গেছে ✅', 'ok');
   } else {
     sendLog('[wallpaper] ' + inst.name + ' wallpaper বসেনি বন্ধু — পরের Start-এ আবার চেষ্টা হবে। Log-এর [wallpaper] লাইনগুলোর screenshot দিও।', 'error');
@@ -1084,7 +1094,7 @@ async function applyBrandWallpaper(inst, port) {
   const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
   const file = phoneWallpaperFile(inst);
   try {
-    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'msr-logo-v3:' + file) return;
+    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'msr-logo-v4:' + file) return;
   } catch (_) {}
   try { await applyWallpaperFile(inst, port, file); } catch (_) {}
 }
@@ -1692,21 +1702,23 @@ async function syncInstallApk(masterId, followerIds) {
 }
 
 // ---------- window / ipc ----------
+
 // ---------- clipboard sync PC <-> phone (v5.1) ----------
 // Copy on PC, paste in phone (email sign-in) and back. Tiny dex helper
 // runs ClipboardManager inside Android; Electron clipboard on PC side.
 let clipLastPushed = '';
 let clipTimer = null;
 const clipHelperPushed = new Set();
+let clipDiagLogged = false;
 async function clipPhoneCmd(port, mode, b64) {
   const serial = 'emulator-' + port;
   if (!clipHelperPushed.has(port)) {
     const dex = path.join(__dirname, 'msr-clipboard-helper.dex');
     if (!fs.existsSync(dex)) return '';
-    await run(P.adbExe, ['-s', serial, 'push', dex, '/sdcard/msr-clipboard-helper.dex'], { allowFail: true });
+    await run(P.adbExe, ['-s', serial, 'push', dex, '/data/local/tmp/msr-clipboard-helper.dex'], { allowFail: true });
     clipHelperPushed.add(port);
   }
-  const cmd = 'app_process -Djava.class.path=/sdcard/msr-clipboard-helper.dex /system/bin com.msr.ClipboardMain ' + mode + (b64 ? ' ' + b64 : '');
+  const cmd = 'CLASSPATH=/data/local/tmp/msr-clipboard-helper.dex app_process /system/bin com.msr.ClipboardMain ' + mode + (b64 ? ' ' + b64 : '');
   const r = await run(P.adbExe, ['-s', serial, 'shell', cmd], { allowFail: true });
   return String(r.out || '');
 }
@@ -1726,7 +1738,7 @@ async function clipTick() {
     for (const e of ready) {
       const out = await clipPhoneCmd(e.port, 'get');
       const m = out.match(/MSR_CLIP_GET\s+(\S*)/);
-      if (!m) continue;
+      if (!m) { if (!clipDiagLogged) { clipDiagLogged = true; sendLog('[clipboard] helper jawab: ' + (out.trim().replace(/\s+/g, ' ').slice(-160) || '(no output)')); } continue; }
       const phoneText = logic.clipDecode(m[1]);
       if (logic.clipShouldPull(phoneText, pcText, clipLastPushed)) {
         clipLastPushed = phoneText;
@@ -1743,7 +1755,6 @@ function startClipboardSync() {
   clipTimer = setInterval(() => { clipTick().catch(() => {}); }, 1200);
   sendLog('[clipboard] copy-paste sync চালু: computer-এ copy করলে phone-এ paste হবে');
 }
-
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -1763,7 +1774,12 @@ function createWindow() {
   // X button / Alt+F4 / taskbar close all land here: close every phone
   // first, then quit. (Strip windows would otherwise keep the app alive
   // and phones would keep running in the background.)
-  mainWindow.on('focus', () => { for (const w of stripWindows.values()) if (!w.isDestroyed() && w.isVisible()) w.hide(); sendLog('[strip] manager সামনে, bar লুকানো হলো'); });
+  // Manager on top = phone behind it: hide every bar instantly so it
+  // never floats over the manager (watcher re-shows on phone focus).
+  mainWindow.on('focus', () => {
+    for (const w of stripWindows.values()) if (!w.isDestroyed() && w.isVisible()) w.hide();
+    sendLog('[strip] manager সামনে, bar লুকানো হলো');
+  });
   mainWindow.on('close', (event) => {
     if (!quitting) { event.preventDefault(); shutdownAndQuit(); }
   });
