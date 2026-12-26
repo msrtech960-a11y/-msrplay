@@ -88,7 +88,7 @@ $checks = @(
   @('Phone engine', (Join-Path $installDir 'engine\sdk\emulator\emulator.exe')),
   @('Java runtime', (Join-Path $installDir 'engine\jre\bin\java.exe')),
   @('ADB tool', (Join-Path $installDir 'engine\sdk\platform-tools\adb.exe')),
-  @('Android 9 system', (Join-Path $installDir 'engine\sdk\system-images\android-28\google_apis\x86_64\system.img'))
+  @('Android 9 system', (Join-Path $installDir 'engine\sdk\system-images\android-28\google_apis_playstore\x86_64\system.img'))
 )
 foreach ($check in $checks) {
   if (Test-Path -LiteralPath $check[1]) {

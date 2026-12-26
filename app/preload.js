@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('msr', {
   openLog: () => ipcRenderer.invoke('msr:openLog'),
   phoneKey: (id, k) => ipcRenderer.invoke('msr:phoneKey', id, k),
   phoneAction: (id, a) => ipcRenderer.invoke('msr:phoneAction', id, a),
+  paste: (id) => ipcRenderer.invoke('msr:paste', id),
   syncTest: () => ipcRenderer.invoke('msr:syncTest'),
   stripExpand: (v) => ipcRenderer.send('msr:stripExpand', v),
   onStripScale: (cb) => ipcRenderer.on('msr:stripScale', (_e, d) => cb(d)),

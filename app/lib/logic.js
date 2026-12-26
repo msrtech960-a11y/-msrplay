@@ -8,7 +8,7 @@ const ANDROID_VERSIONS = [
   { api: 35, label: 'Android 15' },
   { api: 36, label: 'Android 16' },
 ];
-const DEFAULT_API = 28; // MSRPlay Lite: Android 9 only (smallest, 6 phones)
+const DEFAULT_API = 36;
 const RAM_OPTIONS = [1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384];
 const CPU_OPTIONS = [1, 2, 4, 6, 8];
 const RESOLUTIONS = [
@@ -74,10 +74,10 @@ const PERF_PRESETS = [
   // 6 x 1.5 GB = 9 GB + ~4 GB Windows/MSRPlay = fits 16 GB.
   // Android 13 brand image is bundled in v4 (no download), animations
   // off on boot, Quick Boot snapshot on.
-  { id: 'six', label: '৬ ফোন হালকা Mode', ram: 1536, cpu: 1, resolution: '720x1280', width: 720, height: 1280, dpi: 240, android: 28, storage: 4096 },
-  { id: 'light', label: 'হালকা', ram: 2048, cpu: 2, resolution: '720x1280', width: 720, height: 1280, dpi: 320, android: 28, storage: 4096 },
-  { id: 'normal', label: 'সাধারণ', ram: 4096, cpu: 4, resolution: '1080x1920', width: 1080, height: 1920, dpi: 420, android: 28, storage: 8192 },
-  { id: 'power', label: 'শক্তিশালী', ram: 8192, cpu: 6, resolution: '1080x2400', width: 1080, height: 2400, dpi: 420, android: 28, storage: 8192 },
+  { id: 'six', label: '৬ ফোন হালকা Mode', ram: 1536, cpu: 1, resolution: '720x1280', width: 720, height: 1280, dpi: 240, android: 33, storage: 4096 },
+  { id: 'light', label: 'হালকা', ram: 2048, cpu: 2, resolution: '720x1280', width: 720, height: 1280, dpi: 320, storage: 4096 },
+  { id: 'normal', label: 'সাধারণ', ram: 4096, cpu: 4, resolution: '1080x1920', width: 1080, height: 1920, dpi: 420, storage: 8192 },
+  { id: 'power', label: 'শক্তিশালী', ram: 8192, cpu: 6, resolution: '1080x2400', width: 1080, height: 2400, dpi: 420, storage: 8192 },
 ];
 function perfPreset(id) { return PERF_PRESETS.find((x) => x.id === id) || null; }
 function applyPreset(settings, presetId) {
@@ -709,7 +709,9 @@ function stripVisibility(opts) {
   if (!fg) return true;
   if (fg.includes('Android Emulator')) return true;
   if (fg.includes('MSRPlay Control')) return true; // strip itself only
-  return false; // manager on top: hide, never float over it
+  // Manager window (title exactly MSRPlay) on top: phone is behind it,
+  // bar must hide, never float over the manager (William 2026-12-26).
+  return false;
 }
 // Emulator window title on user's PC (screenshot 2026-12-25 22:23):
 // "Android Emulator - MSR-Phone-1:5556". Parse tolerantly: any dash
@@ -1025,10 +1027,19 @@ function quitKillPsScript() {
   ].join('\n');
 }
 
+// Clipboard sync PC<->phone (v5.1): text travels base64 through a tiny
+// dex helper (ClipboardManager via app_process); Android 9 emulator has
+// no host clipboard sharing. Pure decision logic, unit-tested.
 function clipEncode(text) { return Buffer.from(String(text || ''), 'utf8').toString('base64'); }
 function clipDecode(b64) { try { return Buffer.from(String(b64 || ''), 'base64').toString('utf8'); } catch (_) { return ''; } }
-function clipShouldPush(pcText, lastPushed) { const t=String(pcText||''); return !!t && t.length<=8000 && t!==String(lastPushed||''); }
-function clipShouldPull(phoneText, pcText, lastPushed) { const t=String(phoneText||''); return !!t && t.length<=8000 && t!==String(pcText||'') && t!==String(lastPushed||''); }
+function clipShouldPush(pcText, lastPushed) {
+  const t = String(pcText || '');
+  return !!t && t.length <= 8000 && t !== String(lastPushed || '');
+}
+function clipShouldPull(phoneText, pcText, lastPushed) {
+  const t = String(phoneText || '');
+  return !!t && t.length <= 8000 && t !== String(pcText || '') && t !== String(lastPushed || '');
+}
 
 module.exports = {
   ANDROID_VERSIONS, DEFAULT_API, RAM_OPTIONS, CPU_OPTIONS, RESOLUTIONS,

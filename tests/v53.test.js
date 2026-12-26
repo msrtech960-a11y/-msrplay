@@ -1,0 +1,11 @@
+const fs=require('fs'),assert=require('assert');
+const s=fs.readFileSync(__dirname+'/../app/main.js','utf8');
+assert(s.includes('msr-helper.apk'));
+assert(s.includes('com.msrplay.helper/.HelperActivity'));
+assert(s.includes('MSR_WALLPAPER_OK'));
+assert(s.includes('msr-logo-v5:'));
+assert(s.includes('pasteToPhone'));
+assert(s.includes("'279'"));
+assert(fs.existsSync(__dirname+'/../app/msr-helper.apk'));
+assert(fs.readFileSync(__dirname+'/../app/renderer/strip.html','utf8').includes('pasteBtn'));
+console.log('v53 PASS');

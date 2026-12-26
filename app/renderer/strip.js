@@ -81,3 +81,6 @@ window.msr.onStripScale((v) => {
   if (v && v.barWidth) document.documentElement.style.setProperty('--barw', v.barWidth + 'px');
 });
 window.msr.getState().then((r) => { if (r && r.state) { state = r.state; render(); } });
+
+$('pasteBtn').addEventListener('click', () => window.msr.paste(masterId));
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') window.msr.paste(masterId); });

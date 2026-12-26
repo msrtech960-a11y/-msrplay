@@ -43,7 +43,7 @@ ok(main.includes("handle('msr:phoneAction', phoneAction)"), 'phoneAction ipc');
 ok(main.includes("'emu', 'rotate'"), 'rotate action');
 ok(main.includes('screencap'), 'screenshot action');
 ok(main.includes('android.settings.SETTINGS'), 'settings action');
-ok(main.includes('layout.cells[idx].width - logic.STRIP_W'), 'grid reserves bar width');
+ok(main.includes('width: layout.phoneW'), 'grid phone width excludes white bar');
 
 // strip buttons: all white-toolbar functions in dark bar
 const strip = fs.readFileSync(path.join(app, 'renderer/strip.html'), 'utf8');

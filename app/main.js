@@ -1040,6 +1040,29 @@ async function applyWallpaperFile(inst, port, file) {
   const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
   sendLog('[wallpaper] ' + inst.name + ' logo wallpaper বসাচ্ছি (' + size + ' bytes)…');
   await waitBoot(port, 2 * 60 * 1000);
+  // v5.3: helper APK diye wallpaper (dex app_process Killed hoto)
+  let okApk = false;
+  if (await ensureHelperApk(port)) {
+    const sdRemote = '/sdcard/msr-wallpaper' + ext;
+    await run(P.adbExe, ['-s', serial, 'shell', 'rm', '-f', '/sdcard/msr-wallpaper-done.txt'], { allowFail: true });
+    const p2 = await run(P.adbExe, ['-s', serial, 'push', file, sdRemote], { allowFail: true });
+    sendLog('[wallpaper] helper APK push: ' + String(p2.out || '').trim().split('\n').pop());
+    const am = await run(P.adbExe, ['-s', serial, 'shell', 'am', 'start', '-n', 'com.msrplay.helper/.HelperActivity', '--es', 'mode', 'wallpaper', '--es', 'path', sdRemote], { allowFail: true });
+    sendLog('[wallpaper] helper APK start: ' + String(am.out || '').trim().replace(/\s+/g, ' ').slice(-160));
+    for (let i = 0; i < 15 && !okApk; i++) {
+      await new Promise((res) => setTimeout(res, 1000));
+      const cat = await run(P.adbExe, ['-s', serial, 'shell', 'cat', '/sdcard/msr-wallpaper-done.txt'], { allowFail: true });
+      if (/MSR_WALLPAPER_OK/.test(cat.out || '')) okApk = true;
+      else if (/MSR_WALLPAPER_FAIL/.test(cat.out || '')) { sendLog('[wallpaper] helper APK: ' + String(cat.out).trim().slice(-160), 'error'); break; }
+    }
+    sendLog('[wallpaper] helper APK result: ' + (okApk ? 'OK' : 'FAIL'));
+  }
+  if (okApk) {
+    const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
+    try { fs.writeFileSync(marker, 'msr-logo-v5:' + file, 'utf8'); } catch (_) {}
+    sendLog('[wallpaper] ' + inst.name + ' MSR logo wallpaper বসে গেছে ✅', 'ok');
+    return true;
+  }
   const push = await run(P.adbExe, ['-s', serial, 'push', file, remote], { allowFail: true });
   sendLog('[wallpaper] push: ' + String(push.out || '').trim().split('\n').pop());
   const wp = await run(P.adbExe, ['-s', serial, 'shell', 'cmd', 'wallpaper', 'set', '-f', remote], { allowFail: true });
@@ -1083,7 +1106,7 @@ async function applyWallpaperFile(inst, port, file) {
   }
   if (ok) {
     const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
-    try { fs.writeFileSync(marker, 'msr-logo-v4:' + file, 'utf8'); } catch (_) {}
+    try { fs.writeFileSync(marker, 'msr-logo-v5:' + file, 'utf8'); } catch (_) {}
     sendLog('[wallpaper] ' + inst.name + ' MSR logo wallpaper বসে গেছে ✅', 'ok');
   } else {
     sendLog('[wallpaper] ' + inst.name + ' wallpaper বসেনি বন্ধু — পরের Start-এ আবার চেষ্টা হবে। Log-এর [wallpaper] লাইনগুলোর screenshot দিও।', 'error');
@@ -1094,7 +1117,7 @@ async function applyBrandWallpaper(inst, port) {
   const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
   const file = phoneWallpaperFile(inst);
   try {
-    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'msr-logo-v4:' + file) return;
+    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'msr-logo-v5:' + file) return;
   } catch (_) {}
   try { await applyWallpaperFile(inst, port, file); } catch (_) {}
 }
@@ -1703,6 +1726,50 @@ async function syncInstallApk(masterId, followerIds) {
 
 // ---------- window / ipc ----------
 
+
+// ---------- MSR Helper APK (v5.3) ----------
+// app_process dex helper Android 9 Play Store image-e Killed hoy, tai
+// chhoto signed helper APK install kore wallpaper + clipboard chalano hoy.
+const helperReadyPorts = new Set();
+async function ensureHelperApk(port) {
+  if (helperReadyPorts.has(port)) return true;
+  const serial = 'emulator-' + port;
+  const apk = path.join(__dirname, 'msr-helper.apk');
+  if (!fs.existsSync(apk)) { sendLog('[helper] msr-helper.apk pawa jayni', 'error'); return false; }
+  const chk = await run(P.adbExe, ['-s', serial, 'shell', 'pm', 'path', 'com.msrplay.helper'], { allowFail: true });
+  if (!/package:/.test(chk.out || '')) {
+    const inst = await run(P.adbExe, ['-s', serial, 'install', '-r', '-g', apk], { allowFail: true });
+    sendLog('[helper] APK install: ' + String(inst.out || '').trim().split('\n').pop());
+    if (!/Success/i.test(inst.out || '')) return false;
+  }
+  await run(P.adbExe, ['-s', serial, 'shell', 'pm', 'grant', 'com.msrplay.helper', 'android.permission.READ_EXTERNAL_STORAGE'], { allowFail: true });
+  await run(P.adbExe, ['-s', serial, 'shell', 'pm', 'grant', 'com.msrplay.helper', 'android.permission.WRITE_EXTERNAL_STORAGE'], { allowFail: true });
+  const svc = await run(P.adbExe, ['-s', serial, 'shell', 'am', 'start-foreground-service', '-n', 'com.msrplay.helper/.HelperService'], { allowFail: true });
+  sendLog('[helper] service: ' + String(svc.out || '').trim().replace(/\s+/g, ' ').slice(-140));
+  helperReadyPorts.add(port);
+  return true;
+}
+async function pasteToPhone(id) {
+  const entry = running.get(id);
+  if (!entry) throw new Error('Phone চলছে না বন্ধু।');
+  const text = clipboard.readText() || '';
+  if (!text) { sendLog('[paste] computer clipboard khali bondhu', 'error'); return publicState(); }
+  const serial = 'emulator-' + entry.port;
+  await ensureHelperApk(entry.port);
+  // 1) Helper clipboard-e boshao, tarpor KEYCODE_PASTE (279)
+  ensureDirs();
+  const tmp = path.join(P.root, 'msr-clip-in.txt');
+  fs.writeFileSync(tmp, logic.clipEncode(text), 'utf8');
+  await run(P.adbExe, ['-s', serial, 'push', tmp, '/sdcard/msr-clip-in.txt'], { allowFail: true });
+  await new Promise((res) => setTimeout(res, 1400));
+  await run(P.adbExe, ['-s', serial, 'shell', 'input', 'keyevent', '279'], { allowFail: true });
+  // 2) ASCII hole input text fallback hisebe log-e thakbe na; unicode/Bangla
+  //    input text-e jay na bole helper clipboard-i main rasta.
+  clipLastPushed = text;
+  sendLog('[paste] computer theke phone-e paste pathano hoyeche (' + text.length + ' okkhor) — lekhar jaygay click thakle bosbe', 'ok');
+  return publicState();
+}
+
 // ---------- clipboard sync PC <-> phone (v5.1) ----------
 // Copy on PC, paste in phone (email sign-in) and back. Tiny dex helper
 // runs ClipboardManager inside Android; Electron clipboard on PC side.
@@ -1710,36 +1777,28 @@ let clipLastPushed = '';
 let clipTimer = null;
 const clipHelperPushed = new Set();
 let clipDiagLogged = false;
-async function clipPhoneCmd(port, mode, b64) {
-  const serial = 'emulator-' + port;
-  if (!clipHelperPushed.has(port)) {
-    const dex = path.join(__dirname, 'msr-clipboard-helper.dex');
-    if (!fs.existsSync(dex)) return '';
-    await run(P.adbExe, ['-s', serial, 'push', dex, '/data/local/tmp/msr-clipboard-helper.dex'], { allowFail: true });
-    clipHelperPushed.add(port);
-  }
-  const cmd = 'CLASSPATH=/data/local/tmp/msr-clipboard-helper.dex app_process /system/bin com.msr.ClipboardMain ' + mode + (b64 ? ' ' + b64 : '');
-  const r = await run(P.adbExe, ['-s', serial, 'shell', cmd], { allowFail: true });
-  return String(r.out || '');
-}
 async function clipTick() {
   try {
     const ready = Array.from(running.values()).filter((e) => e.ready && e.port);
     if (!ready.length) return;
+    for (const e of ready) await ensureHelperApk(e.port);
     const pcText = clipboard.readText() || '';
     if (logic.clipShouldPush(pcText, clipLastPushed)) {
       clipLastPushed = pcText;
+      ensureDirs();
+      const tmp = path.join(P.root, 'msr-clip-in.txt');
+      fs.writeFileSync(tmp, logic.clipEncode(pcText), 'utf8');
       for (const e of ready) {
-        const out = await clipPhoneCmd(e.port, 'set', logic.clipEncode(pcText));
-        sendLog('[clipboard] PC থেকে phone-এ copy গেছে (' + pcText.length + ' অক্ষর) ' + (/MSR_CLIP_SET_OK/.test(out) ? 'OK' : 'FAIL: ' + out.trim().split('\n').pop()));
+        const r = await run(P.adbExe, ['-s', 'emulator-' + e.port, 'push', tmp, '/sdcard/msr-clip-in.txt'], { allowFail: true });
+        sendLog('[clipboard] PC থেকে phone-এ copy গেছে (' + pcText.length + ' অক্ষর) ' + (/pushed|1 file/i.test(r.out || '') ? 'OK' : 'FAIL: ' + String(r.out || '').trim().split('\n').pop()));
       }
       return;
     }
     for (const e of ready) {
-      const out = await clipPhoneCmd(e.port, 'get');
-      const m = out.match(/MSR_CLIP_GET\s+(\S*)/);
-      if (!m) { if (!clipDiagLogged) { clipDiagLogged = true; sendLog('[clipboard] helper jawab: ' + (out.trim().replace(/\s+/g, ' ').slice(-160) || '(no output)')); } continue; }
-      const phoneText = logic.clipDecode(m[1]);
+      const r = await run(P.adbExe, ['-s', 'emulator-' + e.port, 'shell', 'cat', '/sdcard/msr-clip-out.txt'], { allowFail: true });
+      const b64 = String(r.out || '').trim();
+      if (!b64 || /No such file/i.test(b64)) { if (!clipDiagLogged) { clipDiagLogged = true; sendLog('[clipboard] helper service jawab: ' + (b64.slice(-120) || '(ekhono copy nai)')); } continue; }
+      const phoneText = logic.clipDecode(b64.split(/\s+/).pop());
       if (logic.clipShouldPull(phoneText, pcText, clipLastPushed)) {
         clipLastPushed = phoneText;
         clipboard.writeText(phoneText);
@@ -1823,6 +1882,7 @@ app.whenReady().then(() => {
   handle('msr:openLog', async () => { ensureDirs(); if (!fs.existsSync(LOG_FILE())) fs.writeFileSync(LOG_FILE(), '', 'utf8'); await shell.openPath(LOG_FILE()); return publicState(); });
   handle('msr:phoneKey', phoneKey);
   handle('msr:phoneAction', phoneAction);
+  handle('msr:paste', pasteToPhone);
   ipcMain.on('msr:stripExpand', (event, expanded) => {
     const w = BrowserWindow.fromWebContents(event.sender);
     if (w) w._msrExpanded = !!expanded;

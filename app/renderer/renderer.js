@@ -12,7 +12,7 @@ let busy = false;
 // Optimistic Start/Stop: card flips the instant the button is clicked,
 // before the backend confirms. Pruned when server state agrees.
 let optimistic = {};
-const ANDROID_VERSIONS = [{api:28,label:'Android 9'},{api:33,label:'Android 13'},{api:34,label:'Android 14'},{api:35,label:'Android 15'},{api:36,label:'Android 16'}];
+const ANDROID_VERSIONS = [{api:33,label:'Android 13'},{api:34,label:'Android 14'},{api:35,label:'Android 15'},{api:36,label:'Android 16'}];
 const androidLabel = (api) => (ANDROID_VERSIONS.find(v => v.api === Number(api)) || {}).label || ('Android ' + api);
 
 const ICONS = {
@@ -39,19 +39,15 @@ function statusLabel(s) {
 }
 
 function fillAndroidSelect(sel, selectedApi) {
-  // MSRPlay Lite: only Android 9 ships inside. Existing other-version
-  // phones keep their version shown (never silently converted).
+  const images = (state && state.engine && state.engine.images) || {};
   sel.innerHTML = '';
-  const selApi = Number(selectedApi || 28);
-  const versions = selApi === 28 ? [{ api: 28, label: 'Android 9' }]
-    : [{ api: selApi, label: androidLabel(selApi) }, { api: 28, label: 'Android 9' }];
-  for (const v of versions) {
+  for (const v of ANDROID_VERSIONS) {
     const opt = document.createElement('option');
     opt.value = String(v.api);
-    opt.textContent = v.label + (v.api === 28 ? ' (Lite-এ তৈরি আছে)' : ' (Lite-এ চলবে না)');
+    opt.textContent = v.label + (v.api === 36 ? ' (তৈরি আছে)' : images[v.api] ? ' (download করা আছে)' : '');
     sel.appendChild(opt);
   }
-  sel.value = String(selApi);
+  sel.value = String(selectedApi || 36);
 }
 function updateAndroidNote() {
   const api = Number($('fAndroid').value);
@@ -67,7 +63,7 @@ function render() {
     ? 'Engine পাওয়া যাচ্ছে না'
     : state.instances.length
       ? state.instances.length + 'টা phone' + (runningCount ? ' · ' + runningCount + 'টা চলছে' : '')
-      : 'Android 9 Lite · তৈরি';
+      : 'Android 16 · তৈরি';
   $('fallbackCard').classList.toggle('hidden', installed);
   // Engine ready: no download UI may linger from an earlier incomplete run.
   if (installed && !state.setupInProgress) $('progressWrap').classList.add('hidden');
@@ -445,7 +441,7 @@ function openForm(inst) {
   $('formSubmit').textContent = inst ? 'Save করো' : 'Phone তৈরি করো';
   $('fName').value = inst ? inst.name : 'MSR Phone ' + ((state ? state.instances.length : 0) + 1);
   const s = inst ? inst.settings : {};
-  fillAndroidSelect($('fAndroid'), s.android || 28);
+  fillAndroidSelect($('fAndroid'), s.android || 36);
   updateAndroidNote();
   fillBrandSelect(s.device || 'pixel_7');
   $('fPhone').value = s.phoneNumber || '';
@@ -463,9 +459,9 @@ function openForm(inst) {
   $('pcInfo').textContent = pcGB ? 'তোমার computer-এর RAM: ' + pcGB + ' GB' : '';
   setRamChoice(s.ram || 4096);
   const presetId = s.preset && s.preset !== 'custom' ? s.preset
-    : (!inst ? 'six' : ((s.ram || 4096) <= 2048 ? 'light' : (s.ram || 4096) >= 8192 ? 'power' : 'normal'));
+    : (!inst ? 'normal' : ((s.ram || 4096) <= 2048 ? 'light' : (s.ram || 4096) >= 8192 ? 'power' : 'normal'));
   document.querySelectorAll('input[name="presetChoice"]').forEach((r) => { r.checked = r.value === presetId; });
-  if (!inst) setPreset('six'); // Lite default: 1.5 GB / 1 core / 720p / 4 GB, 6 phones
+  if (!inst) setPreset('normal');
   updateMultiNote();
   $('formModal').classList.remove('hidden');
   $('fName').focus(); $('fName').select();
@@ -506,7 +502,7 @@ $('formSubmit').addEventListener('click', () => {
 function openUpdate(inst) {
   updatingId = inst.id;
   $('updateTitle').textContent = 'Android Update — ' + inst.name;
-  fillAndroidSelect($('uAndroid'), 28);
+  fillAndroidSelect($('uAndroid'), 36);
   $('updateModal').classList.remove('hidden');
 }
 $('updateCancel').addEventListener('click', () => $('updateModal').classList.add('hidden'));
