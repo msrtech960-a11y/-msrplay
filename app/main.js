@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
@@ -771,6 +771,7 @@ function createStrip(id) {
       sendLog('[strip] side bar load fail (' + id + '): ' + stripDiag.error, 'error'); pushState();
     });
     win.on('closed', () => stripWindows.delete(id));
+    win.on('move', () => { if (win._msrRect && !win.isDestroyed()) { const c=win.getBounds(); const r=win._msrRect; if (Math.abs(c.x-r.x)>2||Math.abs(c.y-r.y)>2) win.setBounds(r); } });
     stripWindows.set(id, win);
     ensureWindowWatcher();
   } catch (err) {
@@ -871,7 +872,9 @@ function ensureWindowWatcher() {
                 : ' toolbar=NOT-FOUND fallback') +
             ' scale=' + scale + ' bar=' + rect.x + ',' + rect.y + ' ' + rect.width + 'x' + rect.height);
         }
-        w.setBounds(rect);
+        w._msrRect = rect;
+        const cur = w.getBounds();
+        if (Math.abs(cur.x-rect.x)>1||Math.abs(cur.y-rect.y)>1||Math.abs(cur.width-rect.width)>1||Math.abs(cur.height-rect.height)>1) w.setBounds(rect);
         if (!w.isVisible()) w.showInactive();
         try { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); } catch (_) {}
         w.webContents.send('msr:stripScale', { scale: logic.stripScale(rect.height), barWidth: w._msrExpanded ? logic.physicalToDipRect(logic.stripRect(info, tb), scale).width : rect.width });
@@ -1689,6 +1692,59 @@ async function syncInstallApk(masterId, followerIds) {
 }
 
 // ---------- window / ipc ----------
+// ---------- clipboard sync PC <-> phone (v5.1) ----------
+// Copy on PC, paste in phone (email sign-in) and back. Tiny dex helper
+// runs ClipboardManager inside Android; Electron clipboard on PC side.
+let clipLastPushed = '';
+let clipTimer = null;
+const clipHelperPushed = new Set();
+async function clipPhoneCmd(port, mode, b64) {
+  const serial = 'emulator-' + port;
+  if (!clipHelperPushed.has(port)) {
+    const dex = path.join(__dirname, 'msr-clipboard-helper.dex');
+    if (!fs.existsSync(dex)) return '';
+    await run(P.adbExe, ['-s', serial, 'push', dex, '/sdcard/msr-clipboard-helper.dex'], { allowFail: true });
+    clipHelperPushed.add(port);
+  }
+  const cmd = 'app_process -Djava.class.path=/sdcard/msr-clipboard-helper.dex /system/bin com.msr.ClipboardMain ' + mode + (b64 ? ' ' + b64 : '');
+  const r = await run(P.adbExe, ['-s', serial, 'shell', cmd], { allowFail: true });
+  return String(r.out || '');
+}
+async function clipTick() {
+  try {
+    const ready = Array.from(running.values()).filter((e) => e.ready && e.port);
+    if (!ready.length) return;
+    const pcText = clipboard.readText() || '';
+    if (logic.clipShouldPush(pcText, clipLastPushed)) {
+      clipLastPushed = pcText;
+      for (const e of ready) {
+        const out = await clipPhoneCmd(e.port, 'set', logic.clipEncode(pcText));
+        sendLog('[clipboard] PC থেকে phone-এ copy গেছে (' + pcText.length + ' অক্ষর) ' + (/MSR_CLIP_SET_OK/.test(out) ? 'OK' : 'FAIL: ' + out.trim().split('\n').pop()));
+      }
+      return;
+    }
+    for (const e of ready) {
+      const out = await clipPhoneCmd(e.port, 'get');
+      const m = out.match(/MSR_CLIP_GET\s+(\S*)/);
+      if (!m) continue;
+      const phoneText = logic.clipDecode(m[1]);
+      if (logic.clipShouldPull(phoneText, pcText, clipLastPushed)) {
+        clipLastPushed = phoneText;
+        clipboard.writeText(phoneText);
+        sendLog('[clipboard] phone থেকে PC-তে copy এসেছে (' + phoneText.length + ' অক্ষর)');
+        break;
+      }
+    }
+  } catch (err) { sendLog('[clipboard] ' + (err && err.message || err), 'error'); }
+}
+function startClipboardSync() {
+  if (clipTimer) return;
+  clipLastPushed = clipboard.readText() || '';
+  clipTimer = setInterval(() => { clipTick().catch(() => {}); }, 1200);
+  sendLog('[clipboard] copy-paste sync চালু: computer-এ copy করলে phone-এ paste হবে');
+}
+
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1180, height: 780, minWidth: 920, minHeight: 620,
@@ -1707,6 +1763,7 @@ function createWindow() {
   // X button / Alt+F4 / taskbar close all land here: close every phone
   // first, then quit. (Strip windows would otherwise keep the app alive
   // and phones would keep running in the background.)
+  mainWindow.on('focus', () => { for (const w of stripWindows.values()) if (!w.isDestroyed() && w.isVisible()) w.hide(); sendLog('[strip] manager সামনে, bar লুকানো হলো'); });
   mainWindow.on('close', (event) => {
     if (!quitting) { event.preventDefault(); shutdownAndQuit(); }
   });
@@ -1755,6 +1812,7 @@ app.whenReady().then(() => {
     if (w) w._msrExpanded = !!expanded;
   });
   createWindow();
+  startClipboardSync();
   // v3.3: attach side bars to phones already running before app opened.
   ensureWindowWatcher();
   // Show live Acceleration status as soon as the app opens.

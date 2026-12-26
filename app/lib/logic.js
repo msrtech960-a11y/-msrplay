@@ -708,8 +708,8 @@ function stripVisibility(opts) {
   const fg = String(o.fgTitle || '');
   if (!fg) return true;
   if (fg.includes('Android Emulator')) return true;
-  if (fg.includes('MSRPlay')) return true; // strip itself or manager in front
-  return false;
+  if (fg.includes('MSRPlay Control')) return true; // strip itself only
+  return false; // manager on top: hide, never float over it
 }
 // Emulator window title on user's PC (screenshot 2026-12-25 22:23):
 // "Android Emulator - MSR-Phone-1:5556". Parse tolerantly: any dash
@@ -783,7 +783,7 @@ function windowWatchPsScript() {
     '    [Console]::WriteLine(($o | ConvertTo-Json -Compress))',
     '  }',
     '  [Console]::WriteLine("MSR_TICK"); [Console]::Out.Flush()',
-    '  Start-Sleep -Milliseconds 150',
+    '  Start-Sleep -Milliseconds 60',
     '}',
     '} catch { [Console]::WriteLine("MSR_WATCH_ERROR " + $_.Exception.Message); [Console]::Out.Flush() }',
   ].join('\n');
@@ -1025,6 +1025,11 @@ function quitKillPsScript() {
   ].join('\n');
 }
 
+function clipEncode(text) { return Buffer.from(String(text || ''), 'utf8').toString('base64'); }
+function clipDecode(b64) { try { return Buffer.from(String(b64 || ''), 'base64').toString('utf8'); } catch (_) { return ''; } }
+function clipShouldPush(pcText, lastPushed) { const t=String(pcText||''); return !!t && t.length<=8000 && t!==String(lastPushed||''); }
+function clipShouldPull(phoneText, pcText, lastPushed) { const t=String(phoneText||''); return !!t && t.length<=8000 && t!==String(pcText||'') && t!==String(lastPushed||''); }
+
 module.exports = {
   ANDROID_VERSIONS, DEFAULT_API, RAM_OPTIONS, CPU_OPTIONS, RESOLUTIONS,
   STORAGE_OPTIONS, DEFAULT_STORAGE_MB, NORMAL_STORAGE_MB, diskNeedMB, diskPreflight, DPI_OPTIONS, DEVICE_PROFILES, BRAND_PROFILES, PERF_PRESETS,
@@ -1040,6 +1045,6 @@ module.exports = {
   TOOLBAR_W, TITLE_H, gridCols, gridLayout, arrangePsScript, stripRect, stripExpandedRect, stripVisibility, STRIP_W, stripScale, windowWatchPsScript, pickToolbarWindow, physicalToDipRect,
   MAX_CLONE_BATCH, clampCloneCount, cloneNames, clonePlan, cloneGuardrail,
   cloneProgressLabel, cloneLockedIds, optimisticStatus, pruneOptimistic,
-  quitKillPlan, autoArrangeAllowed, stripHideDecision,
+  quitKillPlan, autoArrangeAllowed, stripHideDecision, clipEncode, clipDecode, clipShouldPush, clipShouldPull,
   installerKillMatch, installerKillPlan, parseEmulatorTitle, quitKillPsScript, lightModeAdbCommands, mobileDataAdbCommands,
 };
