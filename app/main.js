@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const logic = require('./lib/logic');
 const syncLib = require('./lib/sync');
 
-const DEFAULT_API = logic.DEFAULT_API; // Android 16
+const DEFAULT_API = logic.DEFAULT_API; // Lite: Android 9
 const JRE_URL = 'https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse';
 const CMDLINE_URL = 'https://dl.google.com/android/repository/commandlinetools-win-15859902_latest.zip';
 const SDK_PACKAGES = ['platform-tools', 'emulator', 'platforms;android-' + DEFAULT_API, logic.systemImagePackage(DEFAULT_API)];
@@ -27,17 +27,25 @@ const ROOT = dataRoot();
 // If the bundled engine is missing (exe moved alone), fall back to the
 // v1 download-into-data-folder path.
 function bundledEngineRoot() {
+  const exeDir = path.dirname(process.execPath);
   const candidates = [
-    path.join(path.dirname(process.execPath), 'engine'),
+    path.join(exeDir, 'engine'),
+    path.join(exeDir, '..', 'engine'),
+    path.join(exeDir, 'MSRPlay-Lite', 'engine'),
+    path.join(exeDir, 'MSRPlay', 'engine'),
     path.join(__dirname, '..', '..', 'engine'),
+    path.join(__dirname, '..', '..', '..', 'engine'),
   ];
   for (const c of candidates) {
+    // Any bundled Android image counts (Lite ships Android 9 google_apis
+    // only): a complete pre-setup engine must never prompt a download.
+    const hasImage = logic.ANDROID_VERSIONS.some((v) =>
+      fs.existsSync(path.join(c, 'sdk', 'system-images', 'android-' + v.api,
+        'google_apis_playstore', 'x86_64', 'system.img')) ||
+      fs.existsSync(path.join(c, 'sdk', 'system-images', 'android-' + v.api,
+        'google_apis', 'x86_64', 'system.img')));
     if (fs.existsSync(path.join(c, 'sdk', 'emulator', 'emulator.exe')) &&
-        fs.existsSync(path.join(c, 'jre', 'bin', 'java.exe')) &&
-        (fs.existsSync(path.join(c, 'sdk', 'system-images', 'android-' + DEFAULT_API,
-          'google_apis_playstore', 'x86_64', 'system.img')) ||
-         fs.existsSync(path.join(c, 'sdk', 'system-images', 'android-' + DEFAULT_API,
-          'google_apis', 'x86_64', 'system.img')))) return c;
+        fs.existsSync(path.join(c, 'jre', 'bin', 'java.exe')) && hasImage) return c;
   }
   return null;
 }
@@ -59,7 +67,14 @@ P.avdManager = path.join(P.sdk, 'cmdline-tools', 'latest', 'bin', 'avdmanager.ba
 P.emulatorExe = path.join(P.sdk, 'emulator', 'emulator.exe');
 P.adbExe = path.join(P.sdk, 'platform-tools', 'adb.exe');
 function imageDir(api, mode) { return path.join(P.sdk, 'system-images', 'android-' + api, logic.imageTag(mode), 'x86_64'); }
-function imageInstalled(api, mode) { return fs.existsSync(path.join(imageDir(api, mode), 'system.img')); }
+function imageInstalled(api, mode) {
+  // No mode = either image counts. Lite ships google_apis (brand) only;
+  // checking only google_apis_playstore made a complete bundled engine
+  // report 'not found' and start a needless download (2026-12-26).
+  if (mode) return fs.existsSync(path.join(imageDir(api, mode), 'system.img'));
+  return fs.existsSync(path.join(imageDir(api, 'brand'), 'system.img')) ||
+    fs.existsSync(path.join(imageDir(api, 'play'), 'system.img'));
+}
 
 function ensureDirs() {
   const dirs = P.bundled ? [P.root, P.avdHome, P.downloads]
@@ -133,6 +148,17 @@ function loadInstances() {
         try { writeConfig(n); } catch (_) {}
         console.log('[storage] ' + n.name + ' storage 4 GB kora hoyeche (userdata chilo na)');
       }
+      // Play Store migration: Lite Android 9 phones move to the
+      // google_apis_playstore image (Play Store present). Snapshot is
+      // dropped (image changed); userdata/apps stay.
+      if (n.settings.android === 28 && n.settings.brandMode === 'brand' &&
+          fs.existsSync(path.join(P.sdk, 'system-images', 'android-28', 'google_apis_playstore', 'x86_64', 'system.img'))) {
+        n.settings.brandMode = 'play';
+        shrunkAny = true;
+        try { fs.rmSync(path.join(P.avdHome, n.id + '.avd', 'snapshots'), { recursive: true, force: true }); } catch (_) {}
+        try { writeConfig(n); } catch (_) {}
+        console.log('[playstore] ' + n.name + ' Play Store image-e geche');
+      }
       return n;
     });
   if (shrunkAny) { try { saveInstances(); } catch (_) {} }
@@ -148,7 +174,7 @@ function engineStatus() {
     cmdline: fs.existsSync(P.sdkManager),
     emulator: fs.existsSync(P.emulatorExe),
     adb: fs.existsSync(P.adbExe),
-    systemImage: imageInstalled(DEFAULT_API),
+    systemImage: logic.ANDROID_VERSIONS.some((v) => imageInstalled(v.api)),
   };
   const images = {}; const brandImages = {};
   for (const v of logic.ANDROID_VERSIONS) { images[v.api] = imageInstalled(v.api); brandImages[v.api] = imageInstalled(v.api, 'brand'); }
@@ -361,7 +387,7 @@ async function setupEngine() {
   // Bundled engine already complete: never download anything.
   if (engineStatus().installed) {
     setupFailed = false;
-    sendLog('Android 16 তৈরি আছে বন্ধু — download লাগবে না। "+ নতুন Phone" চাপো।', 'ok');
+    sendLog('Android 9 Lite তৈরি আছে বন্ধু — download লাগবে না। "+ নতুন Phone" চাপো।', 'ok');
     pushState();
     return publicState();
   }
@@ -412,11 +438,11 @@ async function setupEngine() {
       sendLog('Android 16 তৈরি আছে বন্ধু — download লাগবে না। "+ নতুন Phone" চাপো।', 'ok');
       return publicState();
     }
-    sendLog('Android engine + Android 16 phone system download হচ্ছে। এটা বড় download (প্রায় 2–3 GB), সময় লাগতে পারে — internet চালু রাখো।');
+    sendLog('Android engine + Android 9 phone system download হচ্ছে। সময় লাগতে পারে — internet চালু রাখো।');
     sendProgress('Android engine download হচ্ছে', null);
     await installSdkPackages(SDK_PACKAGES, () => engineStatus().installed, 'Android engine download');
     sendProgress('Setup সম্পূর্ণ', 100);
-    sendLog('Setup সম্পূর্ণ! Android 16 তৈরি। এখন "নতুন Phone তৈরি করো" চাপো — RAM, CPU, storage, screen, Android version সব নিজে বেছে নিতে পারবে।', 'ok');
+    sendLog('Setup সম্পূর্ণ! Android 9 Lite তৈরি। এখন "নতুন Phone তৈরি করো" চাপো — RAM, CPU, storage, screen, Android version সব নিজে বেছে নিতে পারবে।', 'ok');
     return publicState();
   } catch (err) {
     setupFailed = true;
@@ -564,7 +590,7 @@ function preflightPhone(inst) {
     throw new Error('Engine file পাওয়া যাচ্ছে না বন্ধু। MSRPlay folder-টা পুরোটা একসাথে রাখো, শুধু exe আলাদা কোরো না।');
   }
   if (!imageInstalled(inst.settings.android, inst.settings.brandMode)) {
-    throw new Error(logic.androidLabel(inst.settings.android) + ' এই computer-এ নেই। Phone-টা আবার তৈরি করো, বা Android 16 বেছে নাও।');
+    throw new Error(logic.androidLabel(inst.settings.android) + ' phone MSRPlay Lite-এ চলবে না বন্ধু — Lite-এ শুধু Android 9 আছে। এই phone চালাতে বড় MSRPlay ব্যবহার করো, বা Lite-এ নতুন Android 9 phone তৈরি করো।');
   }
   const avdDir = path.join(P.avdHome, inst.id + '.avd');
   if (!fs.existsSync(path.join(avdDir, 'config.ini')) || !fs.existsSync(path.join(P.avdHome, inst.id + '.ini'))) {
@@ -725,7 +751,7 @@ function createStrip(id) {
   try {
     const win = new BrowserWindow({
       width: 56, height: 800, x: -2000, y: 0, show: false,
-      frame: false, transparent: false, backgroundColor: '#10162e', alwaysOnTop: true, skipTaskbar: true,
+      frame: false, transparent: false, backgroundColor: '#f8f9fa', alwaysOnTop: true, skipTaskbar: true,
       resizable: false, movable: false, focusable: true,
       title: 'MSRPlay Control',
       webPreferences: {
@@ -768,6 +794,9 @@ function ensureWindowWatcher() {
       { env: childEnv(), windowsHide: true });
     let buffer = '';
     let seen = new Set();
+    if (watchProc.stderr) watchProc.stderr.on('data', (d) => {
+      for (const l of String(d).split(/\r?\n/)) if (l.trim()) sendLog('[strip] watcher error: ' + l.trim(), 'error');
+    });
     const missedTicks = new Map(); // id -> consecutive watcher misses
     watchProc.stdout.on('data', (chunk) => {
       buffer += chunk.toString();
@@ -775,6 +804,8 @@ function ensureWindowWatcher() {
       buffer = lines.pop();
       for (const line of lines) {
         const t = line.trim();
+        if (t === 'MSR_WATCH_READY') { sendLog('[strip] window watcher চালু হয়েছে'); continue; }
+        if (t.startsWith('MSR_WATCH_ERROR')) { sendLog('[strip] ' + t, 'error'); continue; }
         if (t === 'MSR_TICK') {
           // A missed tick must not hide a running phone's strip — during
           // generation the watcher can miss under disk/CPU load. Hide only
@@ -812,6 +843,7 @@ function ensureWindowWatcher() {
         // v4.2: strip only while a phone/strip is foreground. Another
         // app/tab in front -> hide instantly, never float over it.
         if (!logic.stripVisibility({ fgTitle: info.fgTitle, minimized: info.minimized })) {
+          if (w._msrFgKey !== info.fgTitle) { w._msrFgKey = info.fgTitle; sendLog('[strip] ' + id + ' bar লুকানো, সামনে আছে: ' + (info.fgTitle || '(খালি)')); }
           if (w.isVisible()) w.hide();
           continue;
         }
@@ -920,15 +952,20 @@ async function arrangeWindows(reason) {
   const list = instances.filter((i) => running.has(i.id));
   if (!list.length) { if (reason === 'manual') sendLog('সাজানোর মতো চলমান phone নেই বন্ধু। আগে phone Start করো।'); return publicState(); }
   let workArea = { x: 0, y: 0, width: 1920, height: 1040 };
-  try { workArea = screen.getPrimaryDisplay().workArea; } catch (_) {}
+  let scaleFactor = 1;
+  try { const d = screen.getPrimaryDisplay(); workArea = d.workArea; scaleFactor = d.scaleFactor || 1; } catch (_) {}
+  // SetWindowPos wants PHYSICAL pixels; workArea is DIP. At 125% scaling
+  // unconverted cells left big gaps / phones did not fill the row.
+  workArea = { x: Math.round(workArea.x * scaleFactor), y: Math.round(workArea.y * scaleFactor),
+    width: Math.round(workArea.width * scaleFactor), height: Math.round(workArea.height * scaleFactor) };
   const aspects = list.map((i) => i.settings.width / i.settings.height);
   const layout = logic.gridLayout(list.length, workArea, aspects);
   // Cell includes the side bar (toolbar area right of phone window),
   // so phone window = cell width minus bar width: bars never overlap
   // the next phone or fall off screen.
   const windows = list.map((inst, idx) => Object.assign(
-    { title: 'Android Emulator - ' + inst.id + ':' + running.get(inst.id).port },
-    layout.cells[idx], { width: Math.max(200, layout.cells[idx].width - logic.STRIP_W) }));
+    { title: 'Android Emulator - ' + inst.id + ':' + running.get(inst.id).port, id: inst.id },
+    layout.cells[idx], { width: layout.phoneW }));
   try {
     ensureDirs();
     const psFile = path.join(P.root, 'arrange.ps1');
@@ -977,18 +1014,104 @@ function brandWallpaperPng(brand) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))]);
 }
+// MSR Emulator logo wallpaper: permanent default on every new phone.
+// Customize: ... menu -> Wallpaper bodlao (image pick). Master phone-er
+// wallpaper Sync start-e follower-der kacheo jabe, ar master-e bodlale
+// connect thaka follower-rao pabe.
+function defaultWallpaperFile() { return path.join(__dirname, 'wallpaper-portrait.jpg'); }
+function phoneWallpaperFile(inst) {
+  if (inst.wallpaperPath && fs.existsSync(inst.wallpaperPath)) return inst.wallpaperPath;
+  return defaultWallpaperFile();
+}
+async function applyWallpaperFile(inst, port, file) {
+  const serial = 'emulator-' + port;
+  const ext = path.extname(file).toLowerCase() === '.png' ? '.png' : '.jpg';
+  const remote = '/sdcard/msr-wallpaper' + ext;
+  const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
+  sendLog('[wallpaper] ' + inst.name + ' logo wallpaper বসাচ্ছি (' + size + ' bytes)…');
+  await waitBoot(port, 2 * 60 * 1000);
+  const push = await run(P.adbExe, ['-s', serial, 'push', file, remote], { allowFail: true });
+  sendLog('[wallpaper] push: ' + String(push.out || '').trim().split('\n').pop());
+  const wp = await run(P.adbExe, ['-s', serial, 'shell', 'cmd', 'wallpaper', 'set', '-f', remote], { allowFail: true });
+  const wpOut = String(wp.out || '').trim();
+  sendLog('[wallpaper] cmd wallpaper: ' + (wpOut || '(কোনো লেখা নেই)'));
+  let ok = !/unknown|not found|error|fail|exception|no shell/i.test(wpOut);
+  if (!ok) {
+    // WallpaperManager helper dex (works on Play Store image, no root):
+    // app_process runs our tiny Java main inside Android.
+    const dex = path.join(__dirname, 'msr-wallpaper-helper.dex');
+    if (fs.existsSync(dex)) {
+      await run(P.adbExe, ['-s', serial, 'push', dex, '/sdcard/msr-wallpaper-helper.dex'], { allowFail: true });
+      const hr = await run(P.adbExe, ['-s', serial, 'shell',
+        'app_process -Djava.class.path=/sdcard/msr-wallpaper-helper.dex /system/bin com.msr.WallpaperMain ' + remote],
+        { allowFail: true });
+      sendLog('[wallpaper] helper: ' + (String(hr.out || '').trim().split('\n').pop() || '(no output)'));
+      ok = /MSR_WALLPAPER_OK/.test(hr.out || '');
+    }
+  }
+  if (!ok) {
+    // Android 9: cmd wallpaper নেই। Root copy into wallpaper data,
+    // system owner + lockscreen copy, then restart zygote so the
+    // launcher reloads it. Verify by size before writing the marker —
+    // a silent failure must retry next boot, never skip forever.
+    await run(P.adbExe, ['-s', serial, 'root'], { allowFail: true });
+    await new Promise((res) => setTimeout(res, 2500));
+    await run(P.adbExe, ['-s', serial, 'wait-for-device'], { allowFail: true });
+    const cp = await run(P.adbExe, ['-s', serial, 'shell',
+      'mkdir -p /data/system/users/0 && cp ' + remote + ' /data/system/users/0/wallpaper && cp ' + remote + ' /data/system/users/0/wallpaper_lock && chown 1000:1000 /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock && chmod 600 /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock && rm -f /data/system/users/0/wallpaper_info.xml && stat -c %s /data/system/users/0/wallpaper'],
+      { allowFail: true });
+    const got = parseInt(String(cp.out || '').trim().split('\n').pop(), 10);
+    sendLog('[wallpaper] root copy size: ' + (Number.isFinite(got) ? got : '(পাওয়া যায়নি)') + ' / ' + size);
+    ok = Number.isFinite(got) && got === size;
+    if (ok) {
+      await run(P.adbExe, ['-s', serial, 'shell', 'setprop ctl.restart zygote'], { allowFail: true });
+      await waitBoot(port, 2 * 60 * 1000);
+    }
+  }
+  if (ok) {
+    const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
+    try { fs.writeFileSync(marker, 'msr-logo-v3:' + file, 'utf8'); } catch (_) {}
+    sendLog('[wallpaper] ' + inst.name + ' MSR logo wallpaper বসে গেছে ✅', 'ok');
+  } else {
+    sendLog('[wallpaper] ' + inst.name + ' wallpaper বসেনি বন্ধু — পরের Start-এ আবার চেষ্টা হবে। Log-এর [wallpaper] লাইনগুলোর screenshot দিও।', 'error');
+  }
+  return ok;
+}
 async function applyBrandWallpaper(inst, port) {
   const marker = path.join(P.avdHome, inst.id + '.avd', '.msr-wallpaper');
-  if (fs.existsSync(marker)) return;
+  const file = phoneWallpaperFile(inst);
   try {
-    const prof = logic.brandProfile(inst.settings.device);
-    const dir = path.join(P.root, 'wallpapers'); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, prof.brand.toLowerCase() + '.png');
-    if (!fs.existsSync(file)) fs.writeFileSync(file, brandWallpaperPng(prof.brand));
-    await run(P.adbExe, ['-s', 'emulator-' + port, 'push', file, '/sdcard/msr-wallpaper.png'], { allowFail: true });
-    await run(P.adbExe, ['-s', 'emulator-' + port, 'shell', 'cmd', 'wallpaper', 'set', '-f', '/sdcard/msr-wallpaper.png'], { allowFail: true });
-    fs.writeFileSync(marker, prof.brand, 'utf8');
+    if (fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'msr-logo-v3:' + file) return;
   } catch (_) {}
+  try { await applyWallpaperFile(inst, port, file); } catch (_) {}
+}
+async function setWallpaper(id) {
+  const inst = findInstance(id);
+  const entry = running.get(id);
+  if (!entry) throw new Error('Wallpaper বদলাতে আগে ' + inst.name + ' Start করো বন্ধু।');
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: 'Wallpaper ছবি বেছে নাও',
+    filters: [{ name: 'ছবি', extensions: ['jpg', 'jpeg', 'png'] }],
+    properties: ['openFile'],
+  });
+  if (picked.canceled || !picked.filePaths.length) return publicState();
+  const dir = path.join(P.root, 'wallpapers'); fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, inst.id + path.extname(picked.filePaths[0]).toLowerCase());
+  fs.copyFileSync(picked.filePaths[0], dest);
+  inst.wallpaperPath = dest; saveInstances();
+  await applyWallpaperFile(inst, entry.port, dest);
+  sendLog(inst.name + '-এর wallpaper বদলে গেছে ✅', 'ok');
+  // Master -> followers wallpaper sync
+  if (sync.active && sync.masterId === id) {
+    for (const fid of sync.followerIds) {
+      const f = instances.find((i) => i.id === fid); const fe = running.get(fid);
+      if (f && fe) { f.wallpaperPath = dest; await applyWallpaperFile(f, fe.port, dest).catch(() => {}); }
+    }
+    saveInstances();
+    sendLog('Wallpaper connect থাকা সব phone-এও গেছে ✅', 'ok');
+  }
+  pushState();
+  return publicState();
 }
 // Brand mode: root + remount + build.prop identity edit + reboot, then
 // verify ro.product.model. Reapplied check on every Start (cheap getprop;
@@ -1334,6 +1457,12 @@ async function startSync(masterId, followerIds) {
   stopSyncInternal(); // starting twice never duplicates listeners
   saveSyncSelection(masterId, followers);
   const port = running.get(masterId).port;
+  // Android 9 google_apis: shell may lack /dev/input permission.
+  // adb root first (brand image allows it) so getevent can read touch.
+  const rootR = await run(P.adbExe, ['-s', 'emulator-' + port, 'root'], { allowFail: true });
+  sendLog('[sync] adb root: ' + (String(rootR.out || '').trim() || '(no output)'));
+  await new Promise((res) => setTimeout(res, 2000));
+  await run(P.adbExe, ['-s', 'emulator-' + port, 'wait-for-device'], { allowFail: true });
   const lp = await run(P.adbExe, ['-s', 'emulator-' + port, 'shell', 'getevent', '-lp'], { allowFail: true });
   const touch = syncLib.parseTouchDevice(lp.out);
   sendLog('[sync] master=' + master.name + ' serial=emulator-' + port +
@@ -1352,13 +1481,25 @@ async function startSync(masterId, followerIds) {
   sync.lastAction = 'Sync শুরু — ' + new Date().toLocaleTimeString();
   const reconstructor = new syncLib.GestureReconstructor(touch);
   let buffer = '';
+  let rawCount = 0; let gestureCount = 0;
   proc.stdout.on('data', (chunk) => {
     buffer += chunk.toString();
     const lines = buffer.split('\n');
     buffer = lines.pop();
     for (const line of lines) {
-      const gesture = reconstructor.feedLine(line.trim());
-      if (gesture) injectGesture(gesture).catch(() => {});
+      const trimmed = line.trim();
+      if (trimmed) {
+        rawCount += 1;
+        if (rawCount <= 5) sendLog('[sync-raw] ' + trimmed);
+        if (rawCount === 50) sendLog('[sync] master touch event আসছে (50+) — capture ঠিক আছে');
+      }
+      const gesture = reconstructor.feedLine(trimmed);
+      if (gesture) {
+        gestureCount += 1;
+        sendLog('[sync] gesture #' + gestureCount + ' ' + gesture.kind +
+          ' (' + gesture.x1.toFixed(3) + ',' + gesture.y1.toFixed(3) + ') -> follower-দের পাঠাচ্ছি');
+        injectGesture(gesture).catch(() => {});
+      }
     }
   });
   proc.stderr.on('data', (chunk) => {
@@ -1371,6 +1512,13 @@ async function startSync(masterId, followerIds) {
   });
   proc.on('error', (err) => { sendLog('Sync সমস্যা: ' + err.message, 'error'); stopSyncInternal(); pushState(); });
   proc.on('close', () => { if (sync.proc === proc) { stopSyncInternal(); pushState(); } });
+  // Wallpaper sync: master-er wallpaper follower-der kacheo jabe
+  const masterWp = phoneWallpaperFile(master);
+  for (const fid of followers) {
+    const f = instances.find((i) => i.id === fid); const fe = running.get(fid);
+    if (f && fe) { if (master.wallpaperPath) f.wallpaperPath = master.wallpaperPath; applyWallpaperFile(f, fe.port, masterWp).catch(() => {}); }
+  }
+  if (master.wallpaperPath) saveInstances();
   const names = followers.map((id) => (instances.find((i) => i.id === id) || {}).name).join(', ');
   sendLog('Sync Control চালু! Master: ' + master.name + ' → Connect: ' + names + '। Master phone-এ tap/swipe/long-press যা করবে, বাকিগুলোতেও হবে।', 'ok');
   pushState();
@@ -1588,6 +1736,7 @@ app.whenReady().then(() => {
   handle('msr:update', updateInstance);
   handle('msr:updateAndroid', updateAndroid);
   handle('msr:installApk', installApk);
+  handle('msr:setWallpaper', setWallpaper);
   handle('msr:syncStart', startSync);
   handle('msr:syncStop', stopSync);
   handle('msr:syncSave', syncSave);

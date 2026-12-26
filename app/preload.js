@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('msr', {
   update: (id, input) => ipcRenderer.invoke('msr:update', id, input),
   updateAndroid: (id, api, mode) => ipcRenderer.invoke('msr:updateAndroid', id, api, mode),
   installApk: (id) => ipcRenderer.invoke('msr:installApk', id),
+  setWallpaper: (id) => ipcRenderer.invoke('msr:setWallpaper', id),
   syncStart: (m, f) => ipcRenderer.invoke('msr:syncStart', m, f),
   syncStop: () => ipcRenderer.invoke('msr:syncStop'),
   syncSave: (m, f) => ipcRenderer.invoke('msr:syncSave', m, f),

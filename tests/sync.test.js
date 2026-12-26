@@ -106,3 +106,11 @@ t('escapeInputText + package validation', () => {
 });
 
 console.log('\nAll ' + passed + ' sync tests passed');
+// Android 9 single-touch fallback + one-bar geometry
+const dev2 = S.parseTouchDevice('add device 3: /dev/input/event3\n  name: "touch"\n    ABS_X : value 0, min 0, max 720, fuzz 0\n    ABS_Y : value 0, min 0, max 1280, fuzz 0\n');
+console.assert(dev2 && dev2.maxX === 720, 'ABS_X fallback');
+const g2 = new S.GestureReconstructor(dev2);
+let gg = null;
+for (const l of ['[ 1.0] /dev/input/event3: EV_KEY BTN_TOUCH DOWN','[ 1.0] /dev/input/event3: EV_ABS ABS_X 00000168','[ 1.0] /dev/input/event3: EV_ABS ABS_Y 00000280','[ 1.0] /dev/input/event3: EV_SYN SYN_REPORT 00000000','[ 1.1] /dev/input/event3: EV_KEY BTN_TOUCH UP']) gg = g2.feedLine(l) || gg;
+console.assert(gg && gg.kind === 'tap' && Math.abs(gg.x1 - 0.5) < 0.01, 'ABS_X tap');
+console.log('ok - Android 9 ABS_X fallback tap');

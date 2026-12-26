@@ -9,38 +9,39 @@
   html, body { height: 100%; overflow: hidden; background: transparent;
     font-family: "Segoe UI", "Noto Sans Bengali", system-ui, sans-serif; }
   #wrap { display: flex; height: 100vh; }
-  #panel { display: none; flex: 1; background: rgba(13,18,38,.97); color: #eef2ff;
-    border-left: 1px solid #26315c; padding: 18px 16px; overflow-y: auto; }
+  #panel { display: none; flex: 1; background: #ffffff; color: #202124;
+    border-left: 1px solid #dadce0; padding: 18px 16px; overflow-y: auto; }
   body.expanded #panel { display: block; }
   #panel h2 { font-size: 18px; margin-bottom: 6px; }
-  #panel p { color: #9aa7cf; font-size: 13.5px; line-height: 1.55; margin-bottom: 14px; }
-  .follower { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.04);
-    border: 1px solid #26315c; border-radius: 11px; padding: 11px 12px; margin-bottom: 9px; cursor: pointer; font-size: 14.5px; }
+  #panel p { color: #5f6368; font-size: 13.5px; line-height: 1.55; margin-bottom: 14px; }
+  .follower { display: flex; align-items: center; gap: 10px; background: #f8f9fa;
+    border: 1px solid #dadce0; border-radius: 11px; padding: 11px 12px; margin-bottom: 9px; cursor: pointer; font-size: 14.5px; }
   .follower input { width: 19px; height: 19px; accent-color: #2f7bff; }
-  .empty { color: #9aa7cf; font-size: 13.5px; border: 1px dashed #26315c; border-radius: 11px; padding: 13px; line-height: 1.6; }
+  .empty { color: #5f6368; font-size: 13.5px; border: 1px dashed #dadce0; border-radius: 11px; padding: 13px; line-height: 1.6; }
   .pbtn { width: 100%; padding: 13px; border: none; border-radius: 12px; font-size: 15.5px; font-weight: 700;
     cursor: pointer; font-family: inherit; margin-bottom: 10px; color: #fff;
     background: linear-gradient(90deg, #2f7bff, #00a8c8); }
-  .pbtn.stop { background: rgba(239,68,68,.18); color: #fca5a5; border: 1px solid rgba(239,68,68,.5); }
+  .pbtn.stop { background: #fce8e6; color: #c5221f; border: 1px solid #f5c6c2; }
   .pbtn:disabled { opacity: .45; cursor: not-allowed; }
-  #status { font-size: 13px; color: #fbbf24; margin-bottom: 12px; font-weight: 600; }
-  #status.on { color: #4ade80; }
-  /* Side bar: full phone height, buttons scale with phone height (--s) */
+  #status { font-size: 13px; color: #b06000; margin-bottom: 12px; font-weight: 600; }
+  #status.on { color: #137333; }
+  /* WHITE side bar (William: sada skin, Control vitore, kalo bar na):
+     full phone height, flush attached, buttons scale with phone (--s) */
   #bar { width: var(--barw, 64px); height: 100vh; flex: 0 0 auto;
-    background: linear-gradient(180deg, #161e3d, #0d1328); border-left: none; box-shadow: inset 1px 0 0 rgba(255,255,255,.06);
+    background: #f8f9fa; border-left: 1px solid #e8eaed; box-shadow: none;
     display: flex; flex-direction: column; align-items: center;
     padding: calc(10px * var(--s, 1)) 0; gap: calc(6px * var(--s, 1)); }
   body.expanded #bar { width: var(--barw, 64px); }
   .sbtn { width: calc(42px * var(--s, 1)); height: calc(42px * var(--s, 1)); max-width: 58px; max-height: 58px;
-    border: none; border-radius: calc(12px * var(--s, 1)); background: transparent; color: #c7d2fe;
+    border: none; border-radius: calc(12px * var(--s, 1)); background: transparent; color: #5f6368;
     cursor: pointer; display: grid; place-items: center; flex: 0 0 auto; }
   .sbtn svg { width: calc(23px * var(--s, 1)); height: calc(23px * var(--s, 1)); max-width: 32px; max-height: 32px; fill: currentColor; }
-  .sbtn:hover { background: rgba(47,123,255,.22); color: #fff; }
+  .sbtn:hover { background: #e8f0fe; color: #1a73e8; }
   .sbtn.control { background: linear-gradient(135deg, #2f7bff, #00c8be); color: #fff;
     box-shadow: 0 4px 16px rgba(47,123,255,.55); }
   .sbtn.control.on { background: linear-gradient(135deg, #16a34a, #22c55e); }
   .spacer { flex: 1; }
-  .divider { width: 55%; height: 1px; background: #26315c; flex: 0 0 auto; }
+  .divider { width: 55%; height: 1px; background: #dadce0; flex: 0 0 auto; }
 </style>
 </head>
 <body>

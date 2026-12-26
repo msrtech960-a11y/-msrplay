@@ -9,8 +9,8 @@ function parseTouchDevice(text) {
   for (const block of blocks) {
     const devMatch = block.match(/^\s*(\/dev\/input\/event\d+)/m);
     if (!devMatch) continue;
-    const xMatch = block.match(/ABS_MT_POSITION_X[^\n]*?min\s+(-?\d+),\s*max\s+(-?\d+)/);
-    const yMatch = block.match(/ABS_MT_POSITION_Y[^\n]*?min\s+(-?\d+),\s*max\s+(-?\d+)/);
+    const xMatch = block.match(/ABS_MT_POSITION_X[^\n]*?min\s+(-?\d+),\s*max\s+(-?\d+)/) || block.match(/ABS_X[^\n]*?min\s+(-?\d+),\s*max\s+(-?\d+)/);
+    const yMatch = block.match(/ABS_MT_POSITION_Y[^\n]*?min\s+(-?\d+),\s*max\s+(-?\d+)/) || block.match(/ABS_Y[^\n]*?min\s+(-?\d+),\s*max\s+(-?\d+)/);
     if (xMatch && yMatch) {
       return {
         device: devMatch[1],
@@ -104,8 +104,8 @@ class GestureReconstructor {
     if (!ev) return null;
     if (ev.code === 'ABS_MT_SLOT') { this.slot = ev.value; return null; }
     if (this.slot !== 0) return null; // only first finger mirrors
-    if (ev.code === 'ABS_MT_POSITION_X') this.curX = ev.value;
-    else if (ev.code === 'ABS_MT_POSITION_Y') this.curY = ev.value;
+    if (ev.code === 'ABS_MT_POSITION_X' || ev.code === 'ABS_X') this.curX = ev.value;
+    else if (ev.code === 'ABS_MT_POSITION_Y' || ev.code === 'ABS_Y') this.curY = ev.value;
     else if (ev.code === 'ABS_MT_TRACKING_ID') {
       if (ev.value === 0xffffffff || ev.value === -1) return this.finish(ev.time);
       if (!this.active && !this.pendingBegin) { this.pendingBegin = true; this.startTime = ev.time; }

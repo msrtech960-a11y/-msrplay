@@ -2,12 +2,13 @@
 // Pure logic for MSRPlay — no Electron / fs imports, unit-testable in Node.
 
 const ANDROID_VERSIONS = [
+  { api: 28, label: 'Android 9' },
   { api: 33, label: 'Android 13' },
   { api: 34, label: 'Android 14' },
   { api: 35, label: 'Android 15' },
   { api: 36, label: 'Android 16' },
 ];
-const DEFAULT_API = 36;
+const DEFAULT_API = 28; // MSRPlay Lite: Android 9 only (smallest, 6 phones)
 const RAM_OPTIONS = [1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384];
 const CPU_OPTIONS = [1, 2, 4, 6, 8];
 const RESOLUTIONS = [
@@ -27,6 +28,19 @@ const DPI_OPTIONS = [240, 320, 420, 480, 560];
 // still show the Google image name; we set AVD hw.device.* + the Android
 // device_name (shown at top of About) to the chosen model.
 const BRAND_PROFILES = [
+  { id: 'pixel_9', brand: 'Google', model: 'Pixel 9', manufacturer: 'Google', width: 1080, height: 2424, dpi: 420, ram: 8192 },
+  { id: 'samsung_s25', brand: 'Samsung', model: 'Galaxy S25', manufacturer: 'Samsung', width: 1080, height: 2340, dpi: 420, ram: 8192 },
+  { id: 'samsung_a56', brand: 'Samsung', model: 'Galaxy A56', manufacturer: 'Samsung', width: 1080, height: 2340, dpi: 420, ram: 8192 },
+  { id: 'oppo_reno13', brand: 'Oppo', model: 'Reno13', manufacturer: 'OPPO', width: 1080, height: 2424, dpi: 420, ram: 8192 },
+  { id: 'oneplus_13', brand: 'OnePlus', model: 'OnePlus 13', manufacturer: 'OnePlus', width: 1440, height: 3168, dpi: 560, ram: 8192 },
+  { id: 'vivo_v40', brand: 'Vivo', model: 'V40', manufacturer: 'vivo', width: 1080, height: 2392, dpi: 420, ram: 8192 },
+  { id: 'xiaomi_15', brand: 'Xiaomi', model: 'Xiaomi 15', manufacturer: 'Xiaomi', width: 1200, height: 2670, dpi: 460, ram: 8192 },
+  { id: 'redmi_note14', brand: 'Xiaomi', model: 'Redmi Note 14', manufacturer: 'Xiaomi', width: 1080, height: 2400, dpi: 420, ram: 4096 },
+  { id: 'realme_14', brand: 'Realme', model: 'Realme 14', manufacturer: 'realme', width: 1080, height: 2400, dpi: 420, ram: 8192 },
+  { id: 'infinix_hot50', brand: 'Infinix', model: 'Hot 50', manufacturer: 'Infinix', width: 1080, height: 2460, dpi: 420, ram: 4096 },
+  { id: 'tecno_spark30', brand: 'Tecno', model: 'Spark 30', manufacturer: 'TECNO', width: 1080, height: 2460, dpi: 420, ram: 4096 },
+  { id: 'honor_400', brand: 'Honor', model: 'Honor 400', manufacturer: 'HONOR', width: 1080, height: 2412, dpi: 420, ram: 8192 },
+  { id: 'nothing_3a', brand: 'Nothing', model: 'Phone (3a)', manufacturer: 'Nothing', width: 1080, height: 2392, dpi: 420, ram: 8192 },
   { id: 'pixel_8', brand: 'Google', model: 'Pixel 8', manufacturer: 'Google', width: 1080, height: 2400, dpi: 420, ram: 8192 },
   { id: 'pixel_7', brand: 'Google', model: 'Pixel 7', manufacturer: 'Google', width: 1080, height: 2400, dpi: 420, ram: 8192 },
   { id: 'pixel_6', brand: 'Google', model: 'Pixel 6', manufacturer: 'Google', width: 1080, height: 2400, dpi: 420, ram: 8192 },
@@ -60,10 +74,10 @@ const PERF_PRESETS = [
   // 6 x 1.5 GB = 9 GB + ~4 GB Windows/MSRPlay = fits 16 GB.
   // Android 13 brand image is bundled in v4 (no download), animations
   // off on boot, Quick Boot snapshot on.
-  { id: 'six', label: '৬ ফোন হালকা Mode', ram: 1536, cpu: 1, resolution: '720x1280', width: 720, height: 1280, dpi: 240, android: 33, storage: 4096 },
-  { id: 'light', label: 'হালকা', ram: 2048, cpu: 2, resolution: '720x1280', width: 720, height: 1280, dpi: 320, storage: 4096 },
-  { id: 'normal', label: 'সাধারণ', ram: 4096, cpu: 4, resolution: '1080x1920', width: 1080, height: 1920, dpi: 420, storage: 8192 },
-  { id: 'power', label: 'শক্তিশালী', ram: 8192, cpu: 6, resolution: '1080x2400', width: 1080, height: 2400, dpi: 420, storage: 8192 },
+  { id: 'six', label: '৬ ফোন হালকা Mode', ram: 1536, cpu: 1, resolution: '720x1280', width: 720, height: 1280, dpi: 240, android: 28, storage: 4096 },
+  { id: 'light', label: 'হালকা', ram: 2048, cpu: 2, resolution: '720x1280', width: 720, height: 1280, dpi: 320, android: 28, storage: 4096 },
+  { id: 'normal', label: 'সাধারণ', ram: 4096, cpu: 4, resolution: '1080x1920', width: 1080, height: 1920, dpi: 420, android: 28, storage: 8192 },
+  { id: 'power', label: 'শক্তিশালী', ram: 8192, cpu: 6, resolution: '1080x2400', width: 1080, height: 2400, dpi: 420, android: 28, storage: 8192 },
 ];
 function perfPreset(id) { return PERF_PRESETS.find((x) => x.id === id) || null; }
 function applyPreset(settings, presetId) {
@@ -259,7 +273,7 @@ function validateSettings(input) {
   const windowSize = windowSizePreset(s.windowSize).id;
   // v3.4: no Play Store option anymore — new phones are Brand mode.
   // Existing phones keep their saved mode (never force-convert/delete data).
-  const brandModeId = (s.brandMode === 'play' || s.brandMode === 'brand') ? s.brandMode : 'brand';
+  const brandModeId = (s.brandMode === 'play' || s.brandMode === 'brand') ? s.brandMode : 'play';
   let resolution, width, height;
   if (!s.resolution && !s.width && !s.height) {
     resolution = 'custom'; width = profile.width; height = profile.height;
@@ -577,7 +591,7 @@ function brandPropShellScript(profile) {
     const suffix = key.replace('ro.product.', '');
     const keys = [key].concat(parts.map((pt) => 'ro.product.' + pt + '.' + suffix));
     for (const k of keys) {
-      cmds.push('sed -i "s|^' + k + '=.*|' + k + '=' + clean(value) + '|" $f 2>/dev/null');
+      cmds.push('grep -q "^' + k + '=" $f 2>/dev/null && sed -i "s|^' + k + '=.*|' + k + '=' + clean(value) + '|" $f 2>/dev/null || echo "' + k + '=' + clean(value) + '" >> $f 2>/dev/null');
     }
   }
   return 'for f in /system/build.prop /product/build.prop /system_ext/build.prop /vendor/build.prop /odm/etc/build.prop; do ' +
@@ -596,21 +610,32 @@ function gridLayout(count, workArea, aspects) {
   const ox = Number(wa.x) || 0; const oy = Number(wa.y) || 0;
   if (!n) return { cols: 0, rows: 0, cells: [] };
   const cols = gridCols(n); const rows = Math.ceil(n / cols);
-  // LD-style edge-to-edge: every phone fills its cell exactly, no gaps,
-  // no overlap. 4 = one full-height row, 5-6 = 4 top + rest bottom-left
-  // same size, 8 = 4+4, 2 = half screen each.
+  // LDPlayer tight pack (William: phones touching, NO gaps): the
+  // emulator window keeps the phone aspect, so forcing cell width AND
+  // height made it shrink inside the cell leaving big gaps. Instead
+  // size every phone from its aspect, then pack cells (phone + white
+  // bar) touching each other, block centered in the work area.
+  const aspect = (aspects && Number(aspects[0]) > 0) ? Number(aspects[0]) : 720 / 1280;
+  const barW = 64; // white side bar area included in each cell
   const cellW = Math.floor(W / cols); const cellH = Math.floor(H / rows);
+  let phoneW = Math.min(cellW - barW, Math.floor((cellH - TITLE_H) * aspect));
+  phoneW = Math.max(160, phoneW);
+  let phoneH = Math.floor(phoneW / aspect) + TITLE_H;
+  if (phoneH > cellH) { phoneH = cellH; phoneW = Math.floor((phoneH - TITLE_H) * aspect); }
+  if (cellH - phoneH <= 2) phoneH = cellH; // rounding: full height
+  const totalW = cols * (phoneW + barW);
+  const totalH = rows * phoneH;
+  const startX = ox + Math.max(0, Math.floor((W - totalW) / 2));
+  const startY = oy + Math.max(0, Math.floor((H - totalH) / 2));
   const cells = [];
   for (let i = 0; i < n; i++) {
     const col = i % cols; const row = Math.floor(i / cols);
     cells.push({
-      x: ox + col * cellW, y: oy + row * cellH,
-      width: col === cols - 1 ? W - cellW * (cols - 1) : cellW,
-      height: row === rows - 1 ? H - cellH * (rows - 1) : cellH,
-      col, row,
+      x: startX + col * (phoneW + barW), y: startY + row * phoneH,
+      width: phoneW + barW, height: phoneH, col, row,
     });
   }
-  return { cols, rows, cells };
+  return { cols, rows, cells, phoneW, phoneH, barW };
 }
 // Floating side strip: ONE bar only (v4.5). Google's white toolbar is a
 // SEPARATE window docked beside the emulator window. Guessing its
@@ -649,18 +674,13 @@ function stripRect(emuRect, toolbarRect) {
   const y = Math.round(Number(r.y) || 0);
   const height = Math.round(Number(r.height) || 800);
   const tb = toolbarRect && Number(toolbarRect.width) > 0 ? toolbarRect : null;
-  if (tb) {
-    const tbX = Math.round(Number(tb.x) || 0);
-    const tbRight = tbX + Math.round(Number(tb.width) || 0);
-    // Cover the white toolbar exactly; if a gap sits between phone and
-    // toolbar, extend left to the phone edge so no gap remains. +2px
-    // right overlap so no white sliver can peek out.
-    // 6px left overlap kills the thin white sliver William saw between
-    // phone screen and dark bar (toolbar left edge peeking out).
-    const x = Math.min(tbX, emuRight) - 6;
-    return { x, y, width: Math.max(40, tbRight - x + 2), height };
-  }
-  return { x: emuRight - 6, y, width: STRIP_W + 6, height };
+  // ONE white bar only: flush at the phone right edge, wide enough to
+  // cover Google's whole toolbar (to its right edge + margin), full
+  // phone height. Google bar must never peek beside ours.
+  const x = emuRight - 2;
+  const tbRight = tb ? Math.round(Number(tb.x) || 0) + Math.round(Number(tb.width) || 0) : 0;
+  const width = Math.max(72, tbRight - x + 4);
+  return { x, y, width, height };
 }
 function physicalToDipRect(rect, scaleFactor) {
   const s = Number(scaleFactor) > 0 ? Number(scaleFactor) : 1;
@@ -686,8 +706,9 @@ function stripVisibility(opts) {
   const o = opts || {};
   if (o.minimized) return false;
   const fg = String(o.fgTitle || '');
+  if (!fg) return true;
   if (fg.includes('Android Emulator')) return true;
-  if (fg.includes('MSRPlay Control')) return true;
+  if (fg.includes('MSRPlay')) return true; // strip itself or manager in front
   return false;
 }
 // Emulator window title on user's PC (screenshot 2026-12-25 22:23):
@@ -724,6 +745,7 @@ function windowWatchPsScript() {
     '}',
     '"@',
     '[Console]::WriteLine("MSR_WATCH_READY"); [Console]::Out.Flush()',
+    'try {',
     'while ($true) {',
     '  $fgSb = New-Object Text.StringBuilder 512',
     '  [void][MsrWatch]::GetWindowText([MsrWatch]::GetForegroundWindow(), $fgSb, 512)',
@@ -750,8 +772,8 @@ function windowWatchPsScript() {
     '    $tb = $null; $best = 1e18',
     '    foreach ($w in $wins) {',
     '      if ($w.pid -ne $m.pid -or $w.minimized) { continue }',
-    '      if ($w.width -lt 28 -or $w.width -gt 140 -or $w.height -lt 200) { continue }',
-    '      if ($w.x -lt ($right - 24) -or $w.x -gt ($right + 40)) { continue }',
+    '      if ($w.width -lt 28 -or $w.width -gt 180 -or $w.height -lt 200) { continue }',
+    '      if ($w.x -lt ($right - 60) -or $w.x -gt ($right + 80)) { continue }',
     '      if ($w.y -lt ($m.y - 40) -or $w.y -gt ($m.y + 240)) { continue }',
     '      $score = [Math]::Abs($w.x - $right) * 4 - [Math]::Min($w.height, 1200) / 10',
     '      if ($score -lt $best) { $best = $score; $tb = $w }',
@@ -763,6 +785,7 @@ function windowWatchPsScript() {
     '  [Console]::WriteLine("MSR_TICK"); [Console]::Out.Flush()',
     '  Start-Sleep -Milliseconds 150',
     '}',
+    '} catch { [Console]::WriteLine("MSR_WATCH_ERROR " + $_.Exception.Message); [Console]::Out.Flush() }',
   ].join('\n');
 }
 // PowerShell that finds emulator windows by exact title prefix and moves
@@ -770,7 +793,7 @@ function windowWatchPsScript() {
 // "Android Emulator - MSR-Phone-1:5554"
 function arrangePsScript(windows) {
   const items = (windows || []).map((w) =>
-    '  @{ Title = ' + JSON.stringify(String(w.title)) + '; X = ' + Math.round(w.x) +
+    '  @{ Title = ' + JSON.stringify(String(w.title)) + '; Id = ' + JSON.stringify(String(w.id || '')) + '; X = ' + Math.round(w.x) +
     '; Y = ' + Math.round(w.y) + '; W = ' + Math.round(w.width) + '; H = ' + Math.round(w.height) + ' }'
   ).join(',\n');
   return [
@@ -790,14 +813,17 @@ function arrangePsScript(windows) {
     items,
     ')',
     '$found = @{}',
+    'for ($try = 0; $try -lt 5 -and $found.Count -lt $targets.Count; $try++) {',
     '[MsrWin]::EnumWindows({ param($h,$l)',
     '  if (-not [MsrWin]::IsWindowVisible($h)) { return $true }',
     '  $sb = New-Object Text.StringBuilder 512',
     '  [void][MsrWin]::GetWindowText($h, $sb, 512)',
     '  $title = $sb.ToString()',
-    '  foreach ($t in $targets) { if ($title.StartsWith($t.Title)) { $found[$t.Title] = $h } }',
+    '  foreach ($t in $targets) { if ($title.StartsWith($t.Title) -or ($t.Id -and $title.Contains($t.Id))) { $found[$t.Title] = $h } }',
     '  return $true',
     '}, [IntPtr]::Zero) | Out-Null',
+    'if ($found.Count -lt $targets.Count) { Start-Sleep -Milliseconds 700 }',
+    '}',
     '$moved = 0',
     'foreach ($t in $targets) {',
     '  $h = $found[$t.Title]',
